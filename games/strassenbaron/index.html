@@ -252,7 +252,10 @@ const GROUPS = [
   { n: 'Braun', c: '#8b4a2b', h: 50 }, { n: 'Hellblau', c: '#8fd3f4', h: 50 }, { n: 'Pink', c: '#d6399a', h: 100 }, { n: 'Orange', c: '#f39200', h: 100 },
   { n: 'Rot', c: '#e2231a', h: 150 }, { n: 'Gelb', c: '#ffe100', h: 150 }, { n: 'Grün', c: '#1fa955', h: 200 }, { n: 'Dunkelblau', c: '#0a5cb0', h: 200 },
 ];
-const S = (n, c, g, p, r) => ({ t: 'street', n, c, g, p, r });
+// Mit Häusern wird die Miete richtig teuer
+const HOUSE_X = [1, 3, 2.5, 2, 2, 2];
+const S = (n, c, g, p, r) => ({ t: 'street', n, c, g, p, r: r.map((v, k) => k ? Math.round(v * HOUSE_X[k] / 10) * 10 : v) });
+const RAIL_RENT = [75, 200, 400, 750];
 const F = [
   { t: 'go', n: 'Los' },
   S('Hauptgasse', 'Solothurn', 0, 60, [2, 10, 30, 90, 160, 250]),
@@ -401,9 +404,9 @@ function rentOf(g, f, sum, mult) {
     const lv = g.houses[f];
     r = lv ? fd.r[lv] : fd.r[0] * (ownsGroup(g, o, fd.g) ? 2 : 1);
   } else if (fd.t === 'rail') {
-    r = 25 * Math.pow(2, countOwned(g, o, RAILS) - 1);
+    r = RAIL_RENT[countOwned(g, o, RAILS) - 1] || 0;
   } else if (fd.t === 'util') {
-    r = sum * (countOwned(g, o, UTILS) === 2 ? 10 : 4);
+    r = sum * (countOwned(g, o, UTILS) === 2 ? 15 : 6);
   }
   return r * (mult || 1);
 }
@@ -997,7 +1000,7 @@ function tradeValueFor(g, p, t) {
     let v = 0;
     for (const f of BUYABLE) if (gg.own[f] === q) v += (gg.mort[f] ? 0.5 : 1) * F[f].p;
     for (let gi = 0; gi < GROUPS.length; gi++) if (ownsGroup(gg, q, gi)) v += GROUPS[gi].f.reduce((s, f) => s + F[f].p, 0) * 1.3;
-    v += countOwned(gg, q, RAILS) ** 2 * 25;
+    v += countOwned(gg, q, RAILS) ** 2 * 60;
     return v;
   };
   const other = fromSide ? t.to : t.from;
@@ -2409,10 +2412,15 @@ function canAct(s, pid) {
   if (pid < 0 || !s.players[pid] || s.players[pid].bot || s.players[pid].out) return false;
   return isOnline() ? s.players[pid].seat === room.you : true;
 }
+let sentWait = false, sentT = 0;          // Mitspieler: Aktion geschickt, Antwort vom Host steht aus
 function send(a, pid) {
   closeInfo();
   if (pid == null) pid = isOnline() ? myPid() : actorOf(view);
-  if (isOnline() && !isHost) { room.send({ t: 'a', a }); renderPrompt(null); return; }
+  if (isOnline() && !isHost) {
+    sentWait = true; clearTimeout(sentT);
+    sentT = setTimeout(() => { if (sentWait) { sentWait = false; if (!playing) renderPrompt(view); } }, 3000);
+    room.send({ t: 'a', a }); renderPrompt(null); return;
+  }
   if (!actHost(pid, a)) { snd.bad(); toast('Das geht gerade nicht.'); }
 }
 function fallbackAction(g, p) {
@@ -2539,11 +2547,11 @@ function deedHTML(f, s, small) {
   } else if (fd.t === 'rail') {
     h += `<div class="hd" style="--dc:#2a2a2a"><small>BAHNHOF</small><b>${esc(fd.n)}</b></div><div class="ico">🚆</div><table>`;
     const n = s && o >= 0 ? countOwned(s, o, RAILS) : 0;
-    [25, 50, 100, 200].forEach((r, k) => { h += `<tr class="${n === k + 1 ? 'cur' : ''}"><td>${k ? 'mit ' + (k + 1) + ' Bahnhöfen' : 'Miete'}</td><td>${fr(r)}</td></tr>`; });
+    RAIL_RENT.forEach((r, k) => { h += `<tr class="${n === k + 1 ? 'cur' : ''}"><td>${k ? 'mit ' + (k + 1) + ' Bahnhöfen' : 'Miete'}</td><td>${fr(r)}</td></tr>`; });
     h += `</table><div class="ft">Hypothek ${fr(100)}</div>`;
   } else if (fd.t === 'util') {
     h += `<div class="hd" style="--dc:#6b7a8c"><small>WERK</small><b>${esc(fd.n.replace('-', ''))}</b></div><div class="ico">${f === 12 ? '💡' : '🚰'}</div>
-      <div style="font-size:13px;line-height:1.45">Besitzt du ein Werk, ist die Miete <b>4×</b> die gewürfelte Augenzahl.<br>Besitzt du beide Werke, ist sie <b>10×</b> die Augenzahl.</div><div class="ft">Hypothek ${fr(75)}</div>`;
+      <div style="font-size:13px;line-height:1.45">Besitzt du ein Werk, ist die Miete <b>6×</b> die gewürfelte Augenzahl.<br>Besitzt du beide Werke, ist sie <b>15×</b> die Augenzahl.</div><div class="ft">Hypothek ${fr(75)}</div>`;
   }
   if (s && o >= 0) h += `<div class="own" style="background:${s.players[o].col}">Besitzer: ${esc(s.players[o].name)}</div>`;
   else if (s) h += `<div class="own" style="background:#556">Zu kaufen: ${fr(fd.p)}</div>`;
@@ -2602,7 +2610,7 @@ function btn(label, key, cls, fn, dis, title) {
 function renderPrompt(s) {
   const info = $('ainfo'), box = $('abtns');
   box.innerHTML = ''; info.innerHTML = '';
-  if (!s || menuOpen()) { if (!s && modalKind === 'auction') renderAuction(); return; }
+  if (!s || menuOpen()) { if (!s && modalKind === 'auction') renderAuction(true); return; }
   if (s.phase === 'over') { closeModal(); return; }
   const actor = actorOf(s);
   const me = canAct(s, actor);
@@ -2804,12 +2812,13 @@ function renderTradeAnswer() {
 
 // ---------- Versteigerung ----------
 let lastBid = -1;
-function renderAuction() {
+function renderAuction(busy) {
   const s = view;
   if (!s || s.phase !== 'auction') return;
   const A = s.auction, f = A.f;
   const actor = A.order[A.i];
-  const me = !playing && canAct(s, actor);
+  const mine = canAct(s, actor);
+  const me = !busy && !playing && !sentWait && mine;
   const ap = s.players[actor];
   if (!ap) return;
   const bidders = s.players.filter(p => !p.out).map(p => {
@@ -2823,7 +2832,8 @@ function renderAuction() {
       opts.map((v, k) => `<button class="btn ${k ? '' : 'main'}" data-bid="${v}" data-key="${k ? String(k + 1) : 'space'}" ${v > ap.money ? 'disabled' : ''}>${fr(v)} <span class="kbd">${k ? k + 1 : 'Leertaste'}</span></button>`).join('') +
       `<input type="number" id="aCustom" min="${A.bid + 1}" step="10" placeholder="Betrag" style="width:110px"><button class="btn" id="aGo">Bieten</button>` +
       `<button class="btn" data-pass="1" data-key="p">Passen <span class="kbd">P</span></button></div>`;
-  } else ctl = `<div style="color:var(--dim);margin-top:8px">${ap.bot ? '🤖 ' : '⏳ '}${esc(ap.name)} ist mit Bieten dran …</div>`;
+  } else if (mine) ctl = `<div style="color:var(--dim);margin-top:8px">✔️ Gesendet …</div>`;
+  else ctl = `<div style="color:var(--dim);margin-top:8px">${ap.bot ? '🤖 ' : '⏳ '}${esc(ap.name)} ist mit Bieten dran …</div>`;
   const h = `<h2>🔨 Versteigerung</h2><div class="auc">${deedHTML(f, s, true)}<div style="flex:1;min-width:280px">
     <div style="color:var(--dim)">Höchstes Gebot</div><div class="big ${A.bid !== lastBid ? 'bump' : ''}">${A.bid ? fr(A.bid) : '–'}</div>
     <div>${A.high >= 0 ? 'von <b style="color:' + s.players[A.high].col + '">' + esc(s.players[A.high].name) + '</b>' : 'Noch kein Gebot'}</div>
@@ -2962,9 +2972,10 @@ function onNetMsg(d, from) {
   }
   // Mitspieler
   if (d.t === 'lobby') { net.names = d.names; net.bots = d.bots; net.botLvl = d.botLvl; renderLobby(); }
-  else if (d.t === 'init') { G = null; startView(d.s); renderPrompt(view); }
+  else if (d.t === 'init') { sentWait = false; G = null; startView(d.s); renderPrompt(view); }
   else if (d.t === 'ev' && Array.isArray(d.evs)) {
     if (!view) return;
+    sentWait = false;
     for (const e of d.evs) Q.push(e);
     if (!playing) playQueue();
   }

@@ -1,5 +1,25 @@
 [
 {
+"d":"2026-12-11",
+"z":"18:20",
+"a":"Strassenbaron",
+"t":"Mieten mit Häusern, Bahnhöfen und Werken stark erhöht",
+"tag":"Update",
+"k":"Balance",
+"pr":null,
+"b":"trusting-sagan-0nu0il"
+},
+{
+"d":"2026-12-11",
+"z":"18:15",
+"a":"Strassenbaron",
+"t":"Versteigerung: Passen und Bieten online sofort sichtbar",
+"tag":"Update",
+"k":"Fehlerbehebung",
+"pr":null,
+"b":"trusting-sagan-0nu0il"
+},
+{
 "d":"2026-11-14",
 "z":"13:20",
 "a":"Hüpf-Helden",
