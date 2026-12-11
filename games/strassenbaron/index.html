@@ -2365,7 +2365,7 @@ function deliver(evs) {
     // In Paketen schicken, damit keine Nachricht zu gross wird
     for (let i = 0; i < evs.length; i += 12) room.send({ t: 'ev', evs: evs.slice(i, i + 12) });
   }
-  if (!isOnline()) saveGame();
+  if (!isOnline()) saveGame(); else if (isHost) saveOnline();
   for (const e of evs) Q.push(e);
   if (!playing) playQueue();
 }
@@ -2854,7 +2854,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 //  Spielende
 // ======================================================================
 function onGameOver() {
-  if (!isOnline()) clearSave();
+  if (!isOnline()) clearSave(); else forgetRoom();
   if (isOnline() && isHost && room) {
     const w = P(G.winner);
     try { room.result(w && !w.bot && w.seat >= 0 ? w.seat : -1); } catch (e) { /* egal */ }
@@ -2918,6 +2918,23 @@ function saveGame() {
   if (!G || isOnline() || G.phase === 'over') return;
   try { localStorage.setItem(GAME_ID + '-spielstand', JSON.stringify(G)); } catch (e) { /* egal */ }
 }
+// Online: Raum merken (Rejoin per Link oder Menü) und beim Host den Spielstand
+const ROOM_KEY = GAME_ID + '-raum', ONLINE_KEY = GAME_ID + '-online';
+function rememberRoom(code) {
+  try { localStorage.setItem(ROOM_KEY, JSON.stringify({ code, t: Date.now() })); } catch (e) { /* egal */ }
+  try { history.replaceState(null, '', location.pathname + location.search + '#' + code); } catch (e) { /* egal */ }
+}
+function lastRoom() {
+  try { const r = JSON.parse(localStorage.getItem(ROOM_KEY) || 'null'); return r && r.code && Date.now() - r.t < 6 * 3600e3 ? r : null; } catch (e) { return null; }
+}
+function forgetRoom() { try { localStorage.removeItem(ROOM_KEY); localStorage.removeItem(ONLINE_KEY); } catch (e) { /* egal */ } }
+function saveOnline() {
+  if (!G || !room || !room.code || G.phase === 'over') return;
+  try { localStorage.setItem(ONLINE_KEY, JSON.stringify({ code: room.code, t: Date.now(), G })); } catch (e) { /* egal */ }
+}
+function loadOnline(code) {
+  try { const o = JSON.parse(localStorage.getItem(ONLINE_KEY) || 'null'); return o && o.code === code && o.G && o.G.v === 1 && o.G.phase !== 'over' && Date.now() - o.t < 6 * 3600e3 ? o.G : null; } catch (e) { return null; }
+}
 function clearSave() { try { localStorage.removeItem(GAME_ID + '-spielstand'); } catch (e) { /* egal */ } }
 function loadSave() { try { const s = JSON.parse(localStorage.getItem(GAME_ID + '-spielstand') || 'null'); return s && s.v === 1 && s.players ? s : null; } catch (e) { return null; } }
 function resumeGame() {
@@ -2945,6 +2962,18 @@ function leaveGame() {
 // ======================================================================
 //  Online
 // ======================================================================
+function hostResume(saved) {
+  isHost = true;
+  net.bots = 0; net.opts = saved.opts;
+  G = saved;
+  hideMenu();
+  startView(clone(G));
+  reconcileSeats();
+  room.send({ t: 'init', s: G });
+  banner('ZURÜCK!', 'Das Spiel geht weiter', '#e8402f');
+  renderPrompt(view);
+  scheduleBot();
+}
 function hostStart() {
   if (!net || !isHost) return;
   const seats = [];
@@ -2971,14 +3000,48 @@ function onNetMsg(d, from) {
     return;
   }
   // Mitspieler
+  if (d.t === 'bye' && from === 0) { forgetRoom(); info('📡 Der Host ist weg', 'Der Host hat das Spiel verlassen. Das Spiel ist beendet.'); return; }
   if (d.t === 'lobby') { net.names = d.names; net.bots = d.bots; net.botLvl = d.botLvl; renderLobby(); }
-  else if (d.t === 'init') { sentWait = false; G = null; startView(d.s); renderPrompt(view); }
+  else if (d.t === 'init') { sentWait = false; hostAway = false; G = null; startView(d.s); renderPrompt(view); }
   else if (d.t === 'ev' && Array.isArray(d.evs)) {
     if (!view) return;
     sentWait = false;
     for (const e of d.evs) Q.push(e);
     if (!playing) playQueue();
   }
+}
+// Wer rausfliegt, wird zum Bot. Kommt jemand mit demselben Namen zurück, übernimmt er seine Figur wieder.
+const sameName = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
+function reconcileSeats() {
+  if (!G || !net || G.phase === 'over') return false;
+  let changed = false;
+  G.players.forEach((p, i) => {
+    if (p.out || (p.bot && !p.away) || (isHost && p.seat === net.you && !p.away)) return;
+    const nm = p.away || p.name;
+    const idx = net.names.findIndex((n, k) => sameName(n, nm) && !G.players.some((q, j) => j !== i && !q.bot && q.seat === k));
+    if (idx >= 0) {
+      if (p.away || p.seat !== idx) changed = true;
+      if (p.away) { p.bot = 0; delete p.away; log(p.name + ' ist zurück und spielt weiter.'); }
+      p.seat = idx;
+    } else if (!p.bot) {
+      p.bot = 2; p.away = p.name; p.seat = -1; changed = true;
+      log(p.name + ' ist rausgeflogen. Ein Bot spielt, bis er zurückkommt.');
+    }
+  });
+  if (changed) {
+    E = []; emit('phase');
+    const evs = E; E = []; deliver(evs);
+    if (view) { buildPanels(view); renderHUD(view); }
+    scheduleBot();
+  }
+  return changed;
+}
+let hostAway = false;
+function showHostWait() {
+  hostAway = true;
+  openModal('hostwait', `<h2>📡 Der Host ist weg</h2><p>Die Verbindung des Hosts ist abgebrochen. Kommt er über den Link zurück, geht das Spiel weiter.</p>
+    <div class="foot" style="display:flex;justify-content:flex-end"><button class="btn" id="hwLeave">Spiel verlassen</button></div>`, false);
+  $('hwLeave').addEventListener('click', () => { hostAway = false; forgetRoom(); showMain(); });
 }
 function lobbyBroadcast() { if (room && isHost) room.send({ t: 'lobby', names: net.names, bots: net.bots, botLvl: net.botLvl }); renderLobby(); }
 function setupRoom() {
@@ -2987,33 +3050,31 @@ function setupRoom() {
   room.on('peer-join', m => {
     net.names = (m.players || room.players || []).map(p => (p && (p.name || p)) || null);
     if (isHost) {
-      if (G && G.phase !== 'over') room.send({ t: 'init', s: G });
+      if (G && G.phase !== 'over') { reconcileSeats(); room.send({ t: 'init', s: G }); }
       lobbyBroadcast();
     } else renderLobby();
   });
   room.on('peer-left', m => {
     if (net) net.names[m.idx] = null;
-    if (!isHost && m.idx === 0) { info('📡 Der Host ist weg', 'Der Host hat das Spiel verlassen. Das Spiel ist beendet.'); return; }
-    if (isHost && G && G.phase !== 'over') {
-      const pid = G.players.findIndex(p => p.seat === m.idx && !p.bot);
-      if (pid >= 0) {
-        E = [];
-        G.players[pid].bot = 2; G.players[pid].seat = -1;
-        log(G.players[pid].name + ' hat das Spiel verlassen. Ein Bot übernimmt.');
-        emit('phase');
-        const evs = E; E = []; deliver(evs);
-        buildPanels(view); renderHUD(view);
-      }
+    if (!isHost && m.idx === 0) {
+      if (view && view.phase !== 'over') { showHostWait(); return; }
+      info('📡 Der Host ist weg', 'Der Host hat das Spiel verlassen. Das Spiel ist beendet.'); return;
     }
+    if (isHost && G && G.phase !== 'over') reconcileSeats();
     if (isHost && !G) lobbyBroadcast(); else renderLobby();
   });
-  room.on('close', () => { if (net) info('📡 Verbindung verloren', 'Die Verbindung zum Spiel-Server ist abgebrochen.'); });
+  room.on('close', () => {
+    if (!net) return;
+    const code = room && room.code, inGame = !!view && view.phase !== 'over';
+    info('📡 Verbindung verloren', inGame ? 'Die Verbindung zum Spiel-Server ist abgebrochen. Mit «Wieder beitreten» bist du gleich zurück im Spiel.' : 'Die Verbindung zum Spiel-Server ist abgebrochen.', inGame ? code : null);
+  });
   room.on('leaderboard', rows => { const el = $('lbRes') || $('lbMenu'); if (el) HUB.renderBoard(el, rows, HUB.getName()); });
 }
-function info(title, text) {
+function info(title, text, rejoin) {
   leaveGame();
-  showMenu(`<h2 style="margin-top:0">${esc(title)}</h2><p>${esc(text)}</p><div class="foot" style="display:flex;justify-content:flex-end"><button class="btn main" id="iOk">Zum Menü</button></div>`);
+  showMenu(`<h2 style="margin-top:0">${esc(title)}</h2><p>${esc(text)}</p><div class="foot" style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ${rejoin ? '' : 'main'}" id="iOk">Zum Menü</button>${rejoin ? '<button class="btn main" id="iRe">🔄 Wieder beitreten</button>' : ''}</div>`);
   $('iOk').addEventListener('click', showMain);
+  if (rejoin) $('iRe').addEventListener('click', () => { audio(); showOnline(rejoin, true); });
 }
 
 // ======================================================================
@@ -3028,17 +3089,22 @@ function showMenu(html, wide) {
 function hideMenu() { $('menu').classList.add('hidden'); $('menu').innerHTML = ''; onResize(); }
 function logoHTML() { return `<div class="logo"><div class="t">STRASSENBARON</div><div class="sub">Kaufen, bauen, abkassieren – quer durch die Schweiz.</div></div>`; }
 function showMain() {
+  if (isOnline() && view && view.phase !== 'over') forgetRoom();   // bewusst verlassen
   leaveGame();
   view = null;
   camOverview(); camOrbit = 0;
+  try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* egal */ }
   const save = loadSave();
+  const back = HUB ? lastRoom() : null;
   showMenu(logoHTML() + `<div class="mbtns">
+    ${back ? `<button class="btn main" id="mRejoin"><span class="e">🔄</span><div>Zurück ins Online-Spiel<small>Raum ${esc(back.code)}</small></div></button>` : ''}
     ${save ? `<button class="btn main" id="mResume"><span class="e">▶️</span><div>Weiterspielen<small>Runde ${save.round} mit ${save.players.filter(p => !p.out).length} Spielern</small></div></button>` : ''}
     <button class="btn ${save ? '' : 'main'}" id="mBots"><span class="e">🤖</span><div>Gegen Bots<small>Du gegen 1 bis 5 Computer-Gegner</small></div></button>
     <button class="btn" id="mLocal"><span class="e">👥</span><div>Lokal<small>2 bis 6 Spieler an einem Laptop</small></div></button>
     ${HUB ? '<button class="btn" id="mOnline"><span class="e">🌐</span><div>Online<small>Mit Freunden über einen Raum-Code</small></div></button>' : ''}
     <button class="btn" id="mHelp"><span class="e">📖</span><div>Anleitung<small>Regeln und Steuerung</small></div></button></div>`);
   if (save) $('mResume').addEventListener('click', () => { audio(); resumeGame(); });
+  if (back) $('mRejoin').addEventListener('click', () => { audio(); showOnline(back.code, true); });
   $('mBots').addEventListener('click', () => { audio(); showSetup('bots'); });
   $('mLocal').addEventListener('click', () => { audio(); showSetup('local'); });
   if (HUB) $('mOnline').addEventListener('click', () => { audio(); showOnline(); });
@@ -3134,7 +3200,7 @@ function showHelp(back) {
   if (back) { showMenu(html, true); $('hBack').addEventListener('click', back); }
   else { openModal('help', html.replace('style="margin-top:0"', '')); $('hBack').addEventListener('click', closeModal); }
 }
-function showOnline(prefill) {
+function showOnline(prefill, auto) {
   if (!HUB) return showMain();
   const name = HUB.getName() || loadPrefs().name || '';
   showMenu(`<h2 style="margin-top:0">🌐 Online spielen</h2>
@@ -3158,6 +3224,8 @@ function showOnline(prefill) {
       const res = await room.create(n, 6);
       mode = 'online'; isHost = true;
       net = { you: res.you, names: [n], bots: 1, botLvl: 2, opts: Object.assign(defaultOpts(), (loadPrefs().opts || {}), { speed: 1 }) };
+      try { localStorage.removeItem(ONLINE_KEY); } catch (e) { /* egal */ }
+      rememberRoom(room.code);
       renderLobby();
     } catch (e) { $('oErr').textContent = HUB.errorText(e); room = null; }
   });
@@ -3171,10 +3239,19 @@ function showOnline(prefill) {
       const res = await room.join(code, n);
       mode = 'online'; isHost = false;
       net = { you: res.you, names: (res.players || room.players || []).map(p => (p && (p.name || p)) || null), bots: 0, botLvl: 2 };
+      rememberRoom(room.code);
+      // Host kommt zurück: Spielstand laden und weiterleiten
+      const saved = res.you === 0 ? loadOnline(room.code) : null;
+      if (saved) { hostResume(saved); return; }
       room.send({ t: 'hello' });
       renderLobby();
-    } catch (e) { $('oErr').textContent = HUB.errorText(e); room = null; }
+    } catch (e) {
+      $('oErr').textContent = HUB.errorText(e); room = null;
+      if (e && e.message === 'not-found') forgetRoom();
+    }
   });
+  // Über den Link (oder «Wieder beitreten») mit bekanntem Namen gleich beitreten
+  if (auto && prefill && $('oName').value.trim()) setTimeout(() => $('oJoin').click(), 30);
 }
 function renderLobby() {
   if (!net || !room || view) return;
@@ -3339,7 +3416,7 @@ requestAnimationFrame(frame);
 if (COVER) coverScene();
 else {
   const code = HUB ? HUB.cleanCode(location.hash) : '';
-  if (code.length === 4) showOnline(code); else showMain();
+  if (code.length === 4) showOnline(code, true); else showMain();
 }
 </script>
 </body>
