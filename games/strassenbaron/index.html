@@ -1599,17 +1599,51 @@ function burst(pos, col, n, opt) { for (let i = 0; i < n; i++) spark(pos, Array.
 
 const coinGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.035, 20);
 const coinMat = new THREE.MeshStandardMaterial({ color: '#ffd84f', metalness: 0.85, roughness: 0.28, envMap: ENV, emissive: '#8a5c00', emissiveIntensity: 0.7 });
+// Goldbarren (Zahlungen): Pyramidenstumpf mit rechteckigem Grundriss
+const barGeo = (() => { const g = new THREE.CylinderGeometry(0.12, 0.17, 0.1, 4, 1); g.rotateY(Math.PI / 4); g.scale(2.3, 1.6, 1.2); return g; })();
+const barMat = new THREE.MeshStandardMaterial({ color: '#ffcc33', metalness: 0.95, roughness: 0.22, envMap: ENV, emissive: '#7a4f00', emissiveIntensity: 0.55 });
 const coins = [], coinPool = [];
 function coin(from, to, delay, dur, h) {
   let c = coinPool.pop();
-  if (!c) { c = new THREE.Mesh(coinGeo, coinMat); c.castShadow = true; }
+  if (!c) { c = new THREE.Mesh(barGeo, barMat); c.castShadow = true; }
   c.visible = false;
-  c.userData = { a: from.clone(), b: to.clone(), t: -delay, dur, h: h == null ? 2.5 : h, spin: new THREE.Vector3(Math.random() * 14, Math.random() * 6, Math.random() * 14) };
+  // Barren fliegen eher flach und drehen sich langsam um die Hochachse, mit leichtem Kippen
+  c.userData = { a: from.clone(), b: to.clone(), t: -delay, dur, h: h == null ? 2.5 : h, spin: new THREE.Vector3((Math.random() - 0.5) * 3, 3 + Math.random() * 5, (Math.random() - 0.5) * 3) };
   scene.add(c); coins.push(c);
 }
 function coinStream(from, to, n, totalDur) {
   n = Math.max(1, Math.min(n, 26));
   for (let i = 0; i < n; i++) coin(from, to, i * (totalDur * 0.5) / n, totalDur * 0.55 + Math.random() * 0.1, 1.6 + Math.random() * 1.6);
+}
+// Banknoten-Regen (über Los)
+const noteTex = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 256, 128); g.addColorStop(0, '#5fc98a'); g.addColorStop(1, '#2f8f5b');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+  x.strokeStyle = '#e9ffe9'; x.lineWidth = 5; x.strokeRect(8, 8, 240, 112);
+  x.fillStyle = 'rgba(255,255,255,.22)'; x.beginPath(); x.arc(60, 64, 34, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '900 38px system-ui, Arial'; x.fillText('1 Mio.', 160, 58);
+  x.font = '700 15px system-ui, Arial'; x.fillText('BARONBANK', 160, 92);
+  x.font = '900 26px system-ui, Arial'; x.fillText('Fr.', 60, 66);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+})();
+const noteGeo = new THREE.PlaneGeometry(0.9, 0.45);
+const noteMat = new THREE.MeshStandardMaterial({ map: noteTex, side: THREE.DoubleSide, roughness: 0.75, emissive: '#ffffff', emissiveMap: noteTex, emissiveIntensity: 0.45, transparent: true });
+const notes = [], notePool = [];
+function noteRain(center, n) {
+  for (let i = 0; i < n; i++) {
+    let m = notePool.pop();
+    if (!m) { m = new THREE.Mesh(noteGeo, noteMat.clone()); m.castShadow = true; }
+    const r = Math.random() * 1.9, a = Math.random() * Math.PI * 2;
+    m.position.set(center.x + Math.cos(a) * r, TOP + 3 + Math.random() * 2.5, center.z + Math.sin(a) * r);
+    m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    m.material.opacity = 1; m.visible = false;
+    m.userData = { t: -Math.random() * 0.8, vy: 2.6 + Math.random() * 1.2, ph: Math.random() * 6, sw: 0.8 + Math.random() * 0.8,
+      spin: new THREE.Vector3(1 + Math.random() * 3, Math.random() * 2, 1 + Math.random() * 3), ground: 0, x0: m.position.x, z0: m.position.z };
+    scene.add(m); notes.push(m);
+  }
 }
 const floats = [];
 function textSprite(text, col, size) {
@@ -2101,7 +2135,8 @@ async function freeAnim(ev) {
 async function moneyAnim(ev) {
   const a = placeOf(ev.from), b = placeOf(ev.to);
   const n = Math.ceil(Math.sqrt(ev.amt) / 2.2);
-  coinStream(a, b, n, 0.9 * spd());
+  if (ev.why === 'go' && ev.to >= 0) noteRain(b, 34);
+  else coinStream(a, b, n, 0.9 * spd());
   for (let i = 0; i < Math.min(n, 8); i++) snd.coin(0.12 + i * 0.07);
   if (ev.to >= 0) floatText(b.clone().add(new THREE.Vector3(0, 0.8, 0)), '+' + frs(ev.amt), '#7dff9e', 0.75);
   if (ev.from >= 0) floatText(a.clone().add(new THREE.Vector3(0, 1.1, 0)), '−' + frs(ev.amt), '#ff8a80', 0.75);
@@ -2298,6 +2333,24 @@ function frame(now) {
     c.position.y += Math.sin(k * Math.PI) * u.h;
     c.rotation.set(u.spin.x * u.t, u.spin.y * u.t, u.spin.z * u.t);
     if (k >= 1) { scene.remove(c); coins.splice(i, 1); coinPool.push(c); if (Math.random() < 0.3) spark(c.position, '#ffcf4a', { speed: 1.5, life: 0.3, size: 0.25 }); }
+  }
+  // Banknoten: flattern herunter, bleiben kurz liegen und verblassen
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const m = notes[i], u = m.userData;
+    u.t += dt;
+    if (u.t < 0) continue;
+    m.visible = true;
+    if (m.position.y > TOP + 0.03) {
+      m.position.y = Math.max(TOP + 0.03, m.position.y - u.vy * dt);
+      m.position.x = u.x0 + Math.sin(u.t * 2.4 + u.ph) * 0.35 * u.sw;
+      m.position.z = u.z0 + Math.cos(u.t * 1.9 + u.ph) * 0.25 * u.sw;
+      m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
+      if (m.position.y <= TOP + 0.03) { m.rotation.set(-Math.PI / 2, 0, Math.random() * 6); }
+    } else {
+      u.ground += dt;
+      m.material.opacity = Math.max(0, 1 - Math.max(0, u.ground - 0.6) / 0.6);
+      if (u.ground > 1.2) { scene.remove(m); notes.splice(i, 1); notePool.push(m); }
+    }
   }
   for (let i = floats.length - 1; i >= 0; i--) {
     const s = floats[i], u = s.userData;
