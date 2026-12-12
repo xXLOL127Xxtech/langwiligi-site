@@ -252,7 +252,10 @@ const GROUPS = [
   { n: 'Braun', c: '#8b4a2b', h: 50 }, { n: 'Hellblau', c: '#8fd3f4', h: 50 }, { n: 'Pink', c: '#d6399a', h: 100 }, { n: 'Orange', c: '#f39200', h: 100 },
   { n: 'Rot', c: '#e2231a', h: 150 }, { n: 'Gelb', c: '#ffe100', h: 150 }, { n: 'Grün', c: '#1fa955', h: 200 }, { n: 'Dunkelblau', c: '#0a5cb0', h: 200 },
 ];
-const S = (n, c, g, p, r) => ({ t: 'street', n, c, g, p, r });
+// Mit Häusern wird die Miete richtig teuer
+const HOUSE_X = [1, 3, 2.5, 2, 2, 2];
+const S = (n, c, g, p, r) => ({ t: 'street', n, c, g, p, r: r.map((v, k) => k ? Math.round(v * HOUSE_X[k] / 10) * 10 : v) });
+const RAIL_RENT = [75, 200, 400, 750];
 const F = [
   { t: 'go', n: 'Los' },
   S('Hauptgasse', 'Solothurn', 0, 60, [2, 10, 30, 90, 160, 250]),
@@ -299,46 +302,52 @@ GROUPS.forEach((g, i) => { g.f = F.map((f, j) => f.g === i && f.t === 'street' ?
 const RAILS = [5, 15, 25, 35], UTILS = [12, 28];
 const BUYABLE = F.map((f, i) => (f.p ? i : -1)).filter(i => i >= 0);
 const fname = i => F[i].t === 'street' ? F[i].n + ' ' + F[i].c : F[i].n.replace('-', '');
-const fr = n => n.toLocaleString('de-CH').replace(/,/g, "'") + ' Fr.';
+// Gespielt wird in Millionen: 1 Einheit = 1 Mio. Fr., ab 1000 Mio. in Milliarden
+const frs = n => {
+  const a = Math.abs(n), sg = n < 0 ? '−' : '';
+  if (a >= 1000) return sg + (Math.round(a / 10) / 100).toString() + ' Mrd.';
+  return sg + a + ' Mio.';
+};
+const fr = n => frs(n) + ' Fr.';
 const fieldColor = i => F[i].t === 'street' ? GROUPS[F[i].g].c : F[i].t === 'rail' ? '#3a3a3a' : F[i].t === 'util' ? '#7d8a99' : '#999';
 const mortVal = i => F[i].p / 2;
 const unmortCost = i => Math.ceil(F[i].p / 2 * 1.1);
 
 const CHANCE = [
-  { t: 'Rücke vor bis auf Los und ziehe 200 Fr. ein.', a: 'goto', f: 0, i: '🏁' },
-  { t: 'Rücke vor bis zur Avenue de la Gare in Lausanne. Kommst du über Los, ziehe 200 Fr. ein.', a: 'goto', f: 24, i: '🚶' },
-  { t: 'Rücke vor bis zur Pilatusstrasse in Luzern. Kommst du über Los, ziehe 200 Fr. ein.', a: 'goto', f: 11, i: '🚶' },
+  { t: 'Rücke vor bis auf Los und ziehe 200 Mio. Fr. ein.', a: 'goto', f: 0, i: '🏁' },
+  { t: 'Rücke vor bis zur Avenue de la Gare in Lausanne. Kommst du über Los, ziehe 200 Mio. Fr. ein.', a: 'goto', f: 24, i: '🚶' },
+  { t: 'Rücke vor bis zur Pilatusstrasse in Luzern. Kommst du über Los, ziehe 200 Mio. Fr. ein.', a: 'goto', f: 11, i: '🚶' },
   { t: 'Rücke vor bis zum Paradeplatz in Zürich.', a: 'goto', f: 39, i: '💎' },
-  { t: 'Mach einen Ausflug zum Bahnhof Genf. Kommst du über Los, ziehe 200 Fr. ein.', a: 'goto', f: 5, i: '🚆' },
+  { t: 'Mach einen Ausflug zum Bahnhof Genf. Kommst du über Los, ziehe 200 Mio. Fr. ein.', a: 'goto', f: 5, i: '🚆' },
   { t: 'Rücke vor bis zum nächsten Bahnhof. Gehört er jemandem, zahle die doppelte Miete.', a: 'rail', i: '🚆' },
   { t: 'Rücke vor bis zum nächsten Bahnhof. Gehört er jemandem, zahle die doppelte Miete.', a: 'rail', i: '🚆' },
   { t: 'Rücke vor bis zum nächsten Werk. Gehört es jemandem, würfle und zahle das Zehnfache der Augen.', a: 'util', i: '⚡' },
-  { t: 'Die Bank zahlt dir eine Dividende von 50 Fr.', a: 'get', n: 50, i: '📈' },
+  { t: 'Deine Holding schüttet eine Dividende von 50 Mio. Fr. aus.', a: 'get', n: 50, i: '📈' },
   { t: 'Du kommst aus dem Gefängnis frei! Behalte diese Karte, bis du sie brauchst oder verkaufst.', a: 'free', i: '🗝️' },
   { t: 'Gehe 3 Felder zurück.', a: 'back', n: 3, i: '↩️' },
-  { t: 'Gehe direkt ins Gefängnis. Gehe nicht über Los und ziehe keine 200 Fr. ein.', a: 'jail', i: '🚓' },
-  { t: 'Renoviere deine Gebäude: Zahle 25 Fr. pro Haus und 100 Fr. pro Hotel.', a: 'repair', h: 25, H: 100, i: '🔨' },
-  { t: 'Busse wegen zu schnellem Fahren: Zahle 15 Fr.', a: 'pay', n: 15, i: '📸' },
-  { t: 'Du wirst Präsident des Quartiervereins. Zahle jedem Spieler 50 Fr.', a: 'payall', n: 50, i: '🎩' },
-  { t: 'Dein Bausparvertrag wird fällig. Ziehe 150 Fr. ein.', a: 'get', n: 150, i: '🏦' },
+  { t: 'Gehe direkt ins Gefängnis. Gehe nicht über Los und ziehe keine 200 Mio. Fr. ein.', a: 'jail', i: '🚓' },
+  { t: 'Renoviere deine Gebäude: Zahle 25 Mio. Fr. pro Haus und 100 Mio. Fr. pro Hotel.', a: 'repair', h: 25, H: 100, i: '🔨' },
+  { t: 'Busse der Wettbewerbskommission: Zahle 15 Mio. Fr.', a: 'pay', n: 15, i: '📸' },
+  { t: 'Du wirst Verwaltungsratspräsident. Zahle jedem Spieler 50 Mio. Fr. Antrittsgeschenk.', a: 'payall', n: 50, i: '🎩' },
+  { t: 'Dein Bauprojekt wird verkauft. Ziehe 150 Mio. Fr. ein.', a: 'get', n: 150, i: '🏦' },
 ];
 const CHEST = [
-  { t: 'Rücke vor bis auf Los und ziehe 200 Fr. ein.', a: 'goto', f: 0, i: '🏁' },
-  { t: 'Bankirrtum zu deinen Gunsten! Ziehe 200 Fr. ein.', a: 'get', n: 200, i: '🤑' },
-  { t: 'Arztrechnung. Zahle 50 Fr.', a: 'pay', n: 50, i: '🩺' },
-  { t: 'Du verkaufst Aktien und erhältst 50 Fr.', a: 'get', n: 50, i: '📊' },
+  { t: 'Rücke vor bis auf Los und ziehe 200 Mio. Fr. ein.', a: 'goto', f: 0, i: '🏁' },
+  { t: 'Bankirrtum zu deinen Gunsten! Ziehe 200 Mio. Fr. ein.', a: 'get', n: 200, i: '🤑' },
+  { t: 'Anwaltskosten für einen Prozess. Zahle 50 Mio. Fr.', a: 'pay', n: 50, i: '🩺' },
+  { t: 'Du verkaufst Aktien und erhältst 50 Mio. Fr.', a: 'get', n: 50, i: '📊' },
   { t: 'Du kommst aus dem Gefängnis frei! Behalte diese Karte, bis du sie brauchst oder verkaufst.', a: 'free', i: '🗝️' },
-  { t: 'Gehe direkt ins Gefängnis. Gehe nicht über Los und ziehe keine 200 Fr. ein.', a: 'jail', i: '🚓' },
-  { t: 'Dein Ferienfonds wird ausbezahlt. Ziehe 100 Fr. ein.', a: 'get', n: 100, i: '🏖️' },
-  { t: 'Steuerrückzahlung. Ziehe 20 Fr. ein.', a: 'get', n: 20, i: '🧾' },
-  { t: 'Du hast Geburtstag! Jeder Spieler schenkt dir 10 Fr.', a: 'collect', n: 10, i: '🎂' },
-  { t: 'Deine Lebensversicherung wird fällig. Ziehe 100 Fr. ein.', a: 'get', n: 100, i: '📜' },
-  { t: 'Spitalrechnung. Zahle 100 Fr.', a: 'pay', n: 100, i: '🏥' },
-  { t: 'Schulgeld. Zahle 50 Fr.', a: 'pay', n: 50, i: '🎒' },
-  { t: 'Du erhältst 25 Fr. Beratungshonorar.', a: 'get', n: 25, i: '💼' },
-  { t: 'Strassenreparaturen: Zahle 40 Fr. pro Haus und 115 Fr. pro Hotel.', a: 'repair', h: 40, H: 115, i: '🚧' },
-  { t: 'Du hast den zweiten Preis im Schönheitswettbewerb gewonnen. Ziehe 10 Fr. ein.', a: 'get', n: 10, i: '🌹' },
-  { t: 'Du erbst 100 Fr.', a: 'get', n: 100, i: '👵' },
+  { t: 'Gehe direkt ins Gefängnis. Gehe nicht über Los und ziehe keine 200 Mio. Fr. ein.', a: 'jail', i: '🚓' },
+  { t: 'Dein Immobilienfonds wird ausbezahlt. Ziehe 100 Mio. Fr. ein.', a: 'get', n: 100, i: '🏖️' },
+  { t: 'Steuerrückzahlung. Ziehe 20 Mio. Fr. ein.', a: 'get', n: 20, i: '🧾' },
+  { t: 'Deine Firma feiert Jubiläum! Jeder Spieler schenkt dir 10 Mio. Fr.', a: 'collect', n: 10, i: '🎂' },
+  { t: 'Deine Versicherung zahlt einen Wasserschaden. Ziehe 100 Mio. Fr. ein.', a: 'get', n: 100, i: '📜' },
+  { t: 'Altlasten im Boden: Sanierung kostet 100 Mio. Fr.', a: 'pay', n: 100, i: '🏥' },
+  { t: 'Baustopp wegen Einsprachen. Zahle 50 Mio. Fr.', a: 'pay', n: 50, i: '🎒' },
+  { t: 'Du erhältst 25 Mio. Fr. Beratungshonorar.', a: 'get', n: 25, i: '💼' },
+  { t: 'Erdbebensicherung: Zahle 40 Mio. Fr. pro Haus und 115 Mio. Fr. pro Hotel.', a: 'repair', h: 40, H: 115, i: '🚧' },
+  { t: 'Dein Neubau gewinnt einen Architekturpreis. Ziehe 10 Mio. Fr. ein.', a: 'get', n: 10, i: '🌹' },
+  { t: 'Du erbst 100 Mio. Fr.', a: 'get', n: 100, i: '👵' },
 ];
 const DECKS = { chance: CHANCE, chest: CHEST };
 
@@ -401,9 +410,9 @@ function rentOf(g, f, sum, mult) {
     const lv = g.houses[f];
     r = lv ? fd.r[lv] : fd.r[0] * (ownsGroup(g, o, fd.g) ? 2 : 1);
   } else if (fd.t === 'rail') {
-    r = 25 * Math.pow(2, countOwned(g, o, RAILS) - 1);
+    r = RAIL_RENT[countOwned(g, o, RAILS) - 1] || 0;
   } else if (fd.t === 'util') {
-    r = sum * (countOwned(g, o, UTILS) === 2 ? 10 : 4);
+    r = sum * (countOwned(g, o, UTILS) === 2 ? 15 : 6);
   }
   return r * (mult || 1);
 }
@@ -454,7 +463,7 @@ function moveSteps(p, steps) {
   }
   pl.pos = pos;
   emit('move', { p, path });
-  if (go) { log(pl.name + ' kommt über Los und zieht 200 Fr. ein.'); transfer(-1, p, 200, 'go'); }
+  if (go) { log(pl.name + ' kommt über Los und zieht 200 Mio. Fr. ein.'); transfer(-1, p, 200, 'go'); }
 }
 function moveTo(p, target) {
   const d = (target - P(p).pos + 40) % 40;
@@ -782,7 +791,7 @@ function handle(pid, a) {
       doRoll(pid); return true;
     case 'jailPay':
       if (G.phase !== 'jail' || pid !== G.cur || pl.money < 50) return false;
-      log(pl.name + ' zahlt 50 Fr. und kommt frei.');
+      log(pl.name + ' zahlt 50 Mio. Fr. und kommt frei.');
       transfer(pid, bankOrPot(), 50, 'jail'); release(pid); G.phase = 'roll'; emit('phase'); return true;
     case 'jailCard': {
       if (G.phase !== 'jail' || pid !== G.cur || !pl.cards.length) return false;
@@ -798,7 +807,7 @@ function handle(pid, a) {
         release(pid); pl.dbl = 0;
         moveSteps(pid, d[0] + d[1]); land(pid, d[0] + d[1]);
       } else if (++pl.tries >= 3) {
-        log(pl.name + ' muss nach dem dritten Versuch 50 Fr. zahlen.');
+        log(pl.name + ' muss nach dem dritten Versuch 50 Mio. Fr. zahlen.');
         release(pid); pl.dbl = 0;
         charge(pid, 50, bankOrPot(), 'jail');
         settle('jailmove');
@@ -997,7 +1006,7 @@ function tradeValueFor(g, p, t) {
     let v = 0;
     for (const f of BUYABLE) if (gg.own[f] === q) v += (gg.mort[f] ? 0.5 : 1) * F[f].p;
     for (let gi = 0; gi < GROUPS.length; gi++) if (ownsGroup(gg, q, gi)) v += GROUPS[gi].f.reduce((s, f) => s + F[f].p, 0) * 1.3;
-    v += countOwned(gg, q, RAILS) ** 2 * 25;
+    v += countOwned(gg, q, RAILS) ** 2 * 60;
     return v;
   };
   const other = fromSide ? t.to : t.from;
@@ -1265,7 +1274,7 @@ function drawBoardTexture(noText) {
       lines.forEach((l, k) => x.fillText(l, 0, y0 + k * size * 1.12 * s));
       return y0 + lines.length * size * 1.12 * s;
     };
-    const price = p => { if (!noText) { x.font = `700 ${40 * s}px ${FONT}`; x.fillText(fr(p), 0, hd - 46 * s); } };
+    const price = p => { if (!noText) { x.font = `700 ${40 * s}px ${FONT}`; x.fillText(frs(p), 0, hd - 46 * s); } };
     const icon = (e, y, size) => { x.font = `${size * s}px ${EMO}`; x.fillText(e, 0, y); };
     if (fdat.t === 'street') {
       const bh = fd * 0.22;
@@ -1293,7 +1302,7 @@ function drawBoardTexture(noText) {
     } else if (fdat.t === 'tax') {
       nameAt(-hd + 58 * s, 36, fdat.n);
       icon(i === 4 ? '💰' : '💍', 30 * s, 140);
-      if (!noText) { x.font = `700 ${38 * s}px ${FONT}`; x.fillText('Zahle ' + fr(fdat.a), 0, hd - 46 * s); }
+      if (!noText) { x.font = `700 ${38 * s}px ${FONT}`; x.fillText('Zahle ' + frs(fdat.a), 0, hd - 46 * s); }
     }
     x.restore();
   }
@@ -1590,17 +1599,51 @@ function burst(pos, col, n, opt) { for (let i = 0; i < n; i++) spark(pos, Array.
 
 const coinGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.035, 20);
 const coinMat = new THREE.MeshStandardMaterial({ color: '#ffd84f', metalness: 0.85, roughness: 0.28, envMap: ENV, emissive: '#8a5c00', emissiveIntensity: 0.7 });
+// Goldbarren (Zahlungen): Pyramidenstumpf mit rechteckigem Grundriss
+const barGeo = (() => { const g = new THREE.CylinderGeometry(0.12, 0.17, 0.1, 4, 1); g.rotateY(Math.PI / 4); g.scale(2.3, 1.6, 1.2); return g; })();
+const barMat = new THREE.MeshStandardMaterial({ color: '#ffcc33', metalness: 0.95, roughness: 0.22, envMap: ENV, emissive: '#7a4f00', emissiveIntensity: 0.55 });
 const coins = [], coinPool = [];
 function coin(from, to, delay, dur, h) {
   let c = coinPool.pop();
-  if (!c) { c = new THREE.Mesh(coinGeo, coinMat); c.castShadow = true; }
+  if (!c) { c = new THREE.Mesh(barGeo, barMat); c.castShadow = true; }
   c.visible = false;
-  c.userData = { a: from.clone(), b: to.clone(), t: -delay, dur, h: h == null ? 2.5 : h, spin: new THREE.Vector3(Math.random() * 14, Math.random() * 6, Math.random() * 14) };
+  // Barren fliegen eher flach und drehen sich langsam um die Hochachse, mit leichtem Kippen
+  c.userData = { a: from.clone(), b: to.clone(), t: -delay, dur, h: h == null ? 2.5 : h, spin: new THREE.Vector3((Math.random() - 0.5) * 3, 3 + Math.random() * 5, (Math.random() - 0.5) * 3) };
   scene.add(c); coins.push(c);
 }
 function coinStream(from, to, n, totalDur) {
   n = Math.max(1, Math.min(n, 26));
   for (let i = 0; i < n; i++) coin(from, to, i * (totalDur * 0.5) / n, totalDur * 0.55 + Math.random() * 0.1, 1.6 + Math.random() * 1.6);
+}
+// Banknoten-Regen (über Los)
+const noteTex = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 256, 128); g.addColorStop(0, '#5fc98a'); g.addColorStop(1, '#2f8f5b');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+  x.strokeStyle = '#e9ffe9'; x.lineWidth = 5; x.strokeRect(8, 8, 240, 112);
+  x.fillStyle = 'rgba(255,255,255,.22)'; x.beginPath(); x.arc(60, 64, 34, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '900 38px system-ui, Arial'; x.fillText('1 Mio.', 160, 58);
+  x.font = '700 15px system-ui, Arial'; x.fillText('BARONBANK', 160, 92);
+  x.font = '900 26px system-ui, Arial'; x.fillText('Fr.', 60, 66);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+})();
+const noteGeo = new THREE.PlaneGeometry(0.9, 0.45);
+const noteMat = new THREE.MeshStandardMaterial({ map: noteTex, side: THREE.DoubleSide, roughness: 0.75, emissive: '#ffffff', emissiveMap: noteTex, emissiveIntensity: 0.45, transparent: true });
+const notes = [], notePool = [];
+function noteRain(center, n) {
+  for (let i = 0; i < n; i++) {
+    let m = notePool.pop();
+    if (!m) { m = new THREE.Mesh(noteGeo, noteMat.clone()); m.castShadow = true; }
+    const r = Math.random() * 1.9, a = Math.random() * Math.PI * 2;
+    m.position.set(center.x + Math.cos(a) * r, TOP + 3 + Math.random() * 2.5, center.z + Math.sin(a) * r);
+    m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    m.material.opacity = 1; m.visible = false;
+    m.userData = { t: -Math.random() * 0.8, vy: 2.6 + Math.random() * 1.2, ph: Math.random() * 6, sw: 0.8 + Math.random() * 0.8,
+      spin: new THREE.Vector3(1 + Math.random() * 3, Math.random() * 2, 1 + Math.random() * 3), ground: 0, x0: m.position.x, z0: m.position.z };
+    scene.add(m); notes.push(m);
+  }
 }
 const floats = [];
 function textSprite(text, col, size) {
@@ -2092,10 +2135,11 @@ async function freeAnim(ev) {
 async function moneyAnim(ev) {
   const a = placeOf(ev.from), b = placeOf(ev.to);
   const n = Math.ceil(Math.sqrt(ev.amt) / 2.2);
-  coinStream(a, b, n, 0.9 * spd());
+  if (ev.why === 'go' && ev.to >= 0) noteRain(b, 34);
+  else coinStream(a, b, n, 0.9 * spd());
   for (let i = 0; i < Math.min(n, 8); i++) snd.coin(0.12 + i * 0.07);
-  if (ev.to >= 0) floatText(b.clone().add(new THREE.Vector3(0, 0.8, 0)), '+' + ev.amt, '#7dff9e', 0.75);
-  if (ev.from >= 0) floatText(a.clone().add(new THREE.Vector3(0, 1.1, 0)), '−' + ev.amt, '#ff8a80', 0.75);
+  if (ev.to >= 0) floatText(b.clone().add(new THREE.Vector3(0, 0.8, 0)), '+' + frs(ev.amt), '#7dff9e', 0.75);
+  if (ev.from >= 0) floatText(a.clone().add(new THREE.Vector3(0, 1.1, 0)), '−' + frs(ev.amt), '#ff8a80', 0.75);
   await wait(ev.why === 'go' ? 450 : 520);
 }
 async function cardAnim(ev) {
@@ -2290,6 +2334,24 @@ function frame(now) {
     c.rotation.set(u.spin.x * u.t, u.spin.y * u.t, u.spin.z * u.t);
     if (k >= 1) { scene.remove(c); coins.splice(i, 1); coinPool.push(c); if (Math.random() < 0.3) spark(c.position, '#ffcf4a', { speed: 1.5, life: 0.3, size: 0.25 }); }
   }
+  // Banknoten: flattern herunter, bleiben kurz liegen und verblassen
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const m = notes[i], u = m.userData;
+    u.t += dt;
+    if (u.t < 0) continue;
+    m.visible = true;
+    if (m.position.y > TOP + 0.03) {
+      m.position.y = Math.max(TOP + 0.03, m.position.y - u.vy * dt);
+      m.position.x = u.x0 + Math.sin(u.t * 2.4 + u.ph) * 0.35 * u.sw;
+      m.position.z = u.z0 + Math.cos(u.t * 1.9 + u.ph) * 0.25 * u.sw;
+      m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
+      if (m.position.y <= TOP + 0.03) { m.rotation.set(-Math.PI / 2, 0, Math.random() * 6); }
+    } else {
+      u.ground += dt;
+      m.material.opacity = Math.max(0, 1 - Math.max(0, u.ground - 0.6) / 0.6);
+      if (u.ground > 1.2) { scene.remove(m); notes.splice(i, 1); notePool.push(m); }
+    }
+  }
   for (let i = floats.length - 1; i >= 0; i--) {
     const s = floats[i], u = s.userData;
     u.life += dt;
@@ -2362,7 +2424,7 @@ function deliver(evs) {
     // In Paketen schicken, damit keine Nachricht zu gross wird
     for (let i = 0; i < evs.length; i += 12) room.send({ t: 'ev', evs: evs.slice(i, i + 12) });
   }
-  if (!isOnline()) saveGame();
+  if (!isOnline()) saveGame(); else if (isHost) saveOnline();
   for (const e of evs) Q.push(e);
   if (!playing) playQueue();
 }
@@ -2409,10 +2471,15 @@ function canAct(s, pid) {
   if (pid < 0 || !s.players[pid] || s.players[pid].bot || s.players[pid].out) return false;
   return isOnline() ? s.players[pid].seat === room.you : true;
 }
+let sentWait = false, sentT = 0;          // Mitspieler: Aktion geschickt, Antwort vom Host steht aus
 function send(a, pid) {
   closeInfo();
   if (pid == null) pid = isOnline() ? myPid() : actorOf(view);
-  if (isOnline() && !isHost) { room.send({ t: 'a', a }); renderPrompt(null); return; }
+  if (isOnline() && !isHost) {
+    sentWait = true; clearTimeout(sentT);
+    sentT = setTimeout(() => { if (sentWait) { sentWait = false; if (!playing) renderPrompt(view); } }, 3000);
+    room.send({ t: 'a', a }); renderPrompt(null); return;
+  }
   if (!actHost(pid, a)) { snd.bad(); toast('Das geht gerade nicht.'); }
 }
 function fallbackAction(g, p) {
@@ -2490,7 +2557,7 @@ function renderHUD(s) {
       const diff = p.money - old;
       m.classList.remove('up', 'down'); void m.offsetWidth; m.classList.add(diff > 0 ? 'up' : 'down');
       const dl = document.createElement('div'); dl.className = 'delta';
-      dl.style.color = diff > 0 ? '#7dff9e' : '#ff8a80'; dl.textContent = (diff > 0 ? '+' : '−') + Math.abs(diff);
+      dl.style.color = diff > 0 ? '#7dff9e' : '#ff8a80'; dl.textContent = (diff > 0 ? '+' : '−') + frs(Math.abs(diff));
       d.appendChild(dl); setTimeout(() => dl.remove(), 1500);
       const t0 = performance.now(), from = old, to = p.money;
       shownMoney[i] = to;
@@ -2539,11 +2606,11 @@ function deedHTML(f, s, small) {
   } else if (fd.t === 'rail') {
     h += `<div class="hd" style="--dc:#2a2a2a"><small>BAHNHOF</small><b>${esc(fd.n)}</b></div><div class="ico">🚆</div><table>`;
     const n = s && o >= 0 ? countOwned(s, o, RAILS) : 0;
-    [25, 50, 100, 200].forEach((r, k) => { h += `<tr class="${n === k + 1 ? 'cur' : ''}"><td>${k ? 'mit ' + (k + 1) + ' Bahnhöfen' : 'Miete'}</td><td>${fr(r)}</td></tr>`; });
+    RAIL_RENT.forEach((r, k) => { h += `<tr class="${n === k + 1 ? 'cur' : ''}"><td>${k ? 'mit ' + (k + 1) + ' Bahnhöfen' : 'Miete'}</td><td>${fr(r)}</td></tr>`; });
     h += `</table><div class="ft">Hypothek ${fr(100)}</div>`;
   } else if (fd.t === 'util') {
     h += `<div class="hd" style="--dc:#6b7a8c"><small>WERK</small><b>${esc(fd.n.replace('-', ''))}</b></div><div class="ico">${f === 12 ? '💡' : '🚰'}</div>
-      <div style="font-size:13px;line-height:1.45">Besitzt du ein Werk, ist die Miete <b>4×</b> die gewürfelte Augenzahl.<br>Besitzt du beide Werke, ist sie <b>10×</b> die Augenzahl.</div><div class="ft">Hypothek ${fr(75)}</div>`;
+      <div style="font-size:13px;line-height:1.45">Besitzt du ein Werk, ist die Miete <b>6×</b> die gewürfelte Augenzahl.<br>Besitzt du beide Werke, ist sie <b>15×</b> die Augenzahl.</div><div class="ft">Hypothek ${fr(75)}</div>`;
   }
   if (s && o >= 0) h += `<div class="own" style="background:${s.players[o].col}">Besitzer: ${esc(s.players[o].name)}</div>`;
   else if (s) h += `<div class="own" style="background:#556">Zu kaufen: ${fr(fd.p)}</div>`;
@@ -2551,9 +2618,9 @@ function deedHTML(f, s, small) {
   return `<div class="deed">${h}</div>`;
 }
 const FIELD_INFO = {
-  go: 'Kommst du über Los oder landest du darauf, ziehst du 200 Fr. ein.',
+  go: 'Kommst du über Los oder landest du darauf, ziehst du 200 Mio. Fr. ein.',
   chance: 'Ziehe eine Ereigniskarte und befolge sie.', chest: 'Ziehe eine Gemeinschaftskarte und befolge sie.',
-  jail: 'Nur zu Besuch: Hier passiert nichts. Wer im Gefängnis sitzt, kommt mit einem Pasch, 50 Fr. oder einer Karte frei.',
+  jail: 'Nur zu Besuch: Hier passiert nichts. Wer im Gefängnis sitzt, kommt mit einem Pasch, 50 Mio. Fr. oder einer Karte frei.',
   parking: 'Hier kannst du dich ausruhen.', gotojail: 'Gehe direkt ins Gefängnis, ohne über Los zu ziehen.',
 };
 let infoOpen = false;
@@ -2602,7 +2669,7 @@ function btn(label, key, cls, fn, dis, title) {
 function renderPrompt(s) {
   const info = $('ainfo'), box = $('abtns');
   box.innerHTML = ''; info.innerHTML = '';
-  if (!s || menuOpen()) { if (!s && modalKind === 'auction') renderAuction(); return; }
+  if (!s || menuOpen()) { if (!s && modalKind === 'auction') renderAuction(true); return; }
   if (s.phase === 'over') { closeModal(); return; }
   const actor = actorOf(s);
   const me = canAct(s, actor);
@@ -2637,7 +2704,7 @@ function renderPrompt(s) {
     case 'jail':
       info.innerHTML = `🔒 ${who} sitzt im Gefängnis (Versuch ${ap.tries + 1} von 3).`;
       box.append(btn('🎲 Pasch versuchen', 'space', 'main', () => send({ k: 'jailRoll' })),
-        btn('💰 50 Fr. zahlen', 'z', 'gold', () => send({ k: 'jailPay' }), ap.money < 50),
+        btn('💰 50 Mio. Fr. zahlen', 'z', 'gold', () => send({ k: 'jailPay' }), ap.money < 50),
         btn('🗝️ Karte benutzen', 'k', 'green', () => send({ k: 'jailCard' }), !ap.cards.length), manage(), tradeB());
       break;
     case 'buy': {
@@ -2747,7 +2814,7 @@ function tradeItems(s, who, side, sel) {
   }
   const pl = s.players[who];
   if (pl.cards.length) h += `<div class="titem ${sel.cards ? 'sel' : ''}" data-side="${side}" data-card="1">🗝️ Gefängnis-frei-Karte</div>`;
-  h += `<div class="mny">💰 <input type="number" min="0" step="10" max="${pl.money}" value="${sel.money}" data-side="${side}"> Fr. <span style="color:var(--dim);font-size:13px">(hat ${fr(pl.money)})</span></div>`;
+  h += `<div class="mny">💰 <input type="number" min="0" step="10" max="${pl.money}" value="${sel.money}" data-side="${side}"> Mio. Fr. <span style="color:var(--dim);font-size:13px">(hat ${fr(pl.money)})</span></div>`;
   return h;
 }
 function renderTradeComposer() {
@@ -2804,12 +2871,13 @@ function renderTradeAnswer() {
 
 // ---------- Versteigerung ----------
 let lastBid = -1;
-function renderAuction() {
+function renderAuction(busy) {
   const s = view;
   if (!s || s.phase !== 'auction') return;
   const A = s.auction, f = A.f;
   const actor = A.order[A.i];
-  const me = !playing && canAct(s, actor);
+  const mine = canAct(s, actor);
+  const me = !busy && !playing && !sentWait && mine;
   const ap = s.players[actor];
   if (!ap) return;
   const bidders = s.players.filter(p => !p.out).map(p => {
@@ -2821,9 +2889,10 @@ function renderAuction() {
     const opts = [10, 50, 100].map(n => A.bid + n);
     ctl = `<div style="margin:6px 0 4px">${esc(ap.name)}, dein Gebot (du hast ${fr(ap.money)}):</div><div style="display:flex;gap:7px;flex-wrap:wrap">` +
       opts.map((v, k) => `<button class="btn ${k ? '' : 'main'}" data-bid="${v}" data-key="${k ? String(k + 1) : 'space'}" ${v > ap.money ? 'disabled' : ''}>${fr(v)} <span class="kbd">${k ? k + 1 : 'Leertaste'}</span></button>`).join('') +
-      `<input type="number" id="aCustom" min="${A.bid + 1}" step="10" placeholder="Betrag" style="width:110px"><button class="btn" id="aGo">Bieten</button>` +
+      `<input type="number" id="aCustom" min="${A.bid + 1}" step="10" placeholder="Mio. Fr." style="width:110px"><button class="btn" id="aGo">Bieten</button>` +
       `<button class="btn" data-pass="1" data-key="p">Passen <span class="kbd">P</span></button></div>`;
-  } else ctl = `<div style="color:var(--dim);margin-top:8px">${ap.bot ? '🤖 ' : '⏳ '}${esc(ap.name)} ist mit Bieten dran …</div>`;
+  } else if (mine) ctl = `<div style="color:var(--dim);margin-top:8px">✔️ Gesendet …</div>`;
+  else ctl = `<div style="color:var(--dim);margin-top:8px">${ap.bot ? '🤖 ' : '⏳ '}${esc(ap.name)} ist mit Bieten dran …</div>`;
   const h = `<h2>🔨 Versteigerung</h2><div class="auc">${deedHTML(f, s, true)}<div style="flex:1;min-width:280px">
     <div style="color:var(--dim)">Höchstes Gebot</div><div class="big ${A.bid !== lastBid ? 'bump' : ''}">${A.bid ? fr(A.bid) : '–'}</div>
     <div>${A.high >= 0 ? 'von <b style="color:' + s.players[A.high].col + '">' + esc(s.players[A.high].name) + '</b>' : 'Noch kein Gebot'}</div>
@@ -2844,7 +2913,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 //  Spielende
 // ======================================================================
 function onGameOver() {
-  if (!isOnline()) clearSave();
+  if (!isOnline()) clearSave(); else forgetRoom();
   if (isOnline() && isHost && room) {
     const w = P(G.winner);
     try { room.result(w && !w.bot && w.seat >= 0 ? w.seat : -1); } catch (e) { /* egal */ }
@@ -2908,6 +2977,23 @@ function saveGame() {
   if (!G || isOnline() || G.phase === 'over') return;
   try { localStorage.setItem(GAME_ID + '-spielstand', JSON.stringify(G)); } catch (e) { /* egal */ }
 }
+// Online: Raum merken (Rejoin per Link oder Menü) und beim Host den Spielstand
+const ROOM_KEY = GAME_ID + '-raum', ONLINE_KEY = GAME_ID + '-online';
+function rememberRoom(code) {
+  try { localStorage.setItem(ROOM_KEY, JSON.stringify({ code, t: Date.now() })); } catch (e) { /* egal */ }
+  try { history.replaceState(null, '', location.pathname + location.search + '#' + code); } catch (e) { /* egal */ }
+}
+function lastRoom() {
+  try { const r = JSON.parse(localStorage.getItem(ROOM_KEY) || 'null'); return r && r.code && Date.now() - r.t < 6 * 3600e3 ? r : null; } catch (e) { return null; }
+}
+function forgetRoom() { try { localStorage.removeItem(ROOM_KEY); localStorage.removeItem(ONLINE_KEY); } catch (e) { /* egal */ } }
+function saveOnline() {
+  if (!G || !room || !room.code || G.phase === 'over') return;
+  try { localStorage.setItem(ONLINE_KEY, JSON.stringify({ code: room.code, t: Date.now(), G })); } catch (e) { /* egal */ }
+}
+function loadOnline(code) {
+  try { const o = JSON.parse(localStorage.getItem(ONLINE_KEY) || 'null'); return o && o.code === code && o.G && o.G.v === 1 && o.G.phase !== 'over' && Date.now() - o.t < 6 * 3600e3 ? o.G : null; } catch (e) { return null; }
+}
 function clearSave() { try { localStorage.removeItem(GAME_ID + '-spielstand'); } catch (e) { /* egal */ } }
 function loadSave() { try { const s = JSON.parse(localStorage.getItem(GAME_ID + '-spielstand') || 'null'); return s && s.v === 1 && s.players ? s : null; } catch (e) { return null; } }
 function resumeGame() {
@@ -2935,6 +3021,18 @@ function leaveGame() {
 // ======================================================================
 //  Online
 // ======================================================================
+function hostResume(saved) {
+  isHost = true;
+  net.bots = 0; net.opts = saved.opts;
+  G = saved;
+  hideMenu();
+  startView(clone(G));
+  reconcileSeats();
+  room.send({ t: 'init', s: G });
+  banner('ZURÜCK!', 'Das Spiel geht weiter', '#e8402f');
+  renderPrompt(view);
+  scheduleBot();
+}
 function hostStart() {
   if (!net || !isHost) return;
   const seats = [];
@@ -2961,13 +3059,48 @@ function onNetMsg(d, from) {
     return;
   }
   // Mitspieler
+  if (d.t === 'bye' && from === 0) { forgetRoom(); info('📡 Der Host ist weg', 'Der Host hat das Spiel verlassen. Das Spiel ist beendet.'); return; }
   if (d.t === 'lobby') { net.names = d.names; net.bots = d.bots; net.botLvl = d.botLvl; renderLobby(); }
-  else if (d.t === 'init') { G = null; startView(d.s); renderPrompt(view); }
+  else if (d.t === 'init') { sentWait = false; hostAway = false; G = null; startView(d.s); renderPrompt(view); }
   else if (d.t === 'ev' && Array.isArray(d.evs)) {
     if (!view) return;
+    sentWait = false;
     for (const e of d.evs) Q.push(e);
     if (!playing) playQueue();
   }
+}
+// Wer rausfliegt, wird zum Bot. Kommt jemand mit demselben Namen zurück, übernimmt er seine Figur wieder.
+const sameName = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
+function reconcileSeats() {
+  if (!G || !net || G.phase === 'over') return false;
+  let changed = false;
+  G.players.forEach((p, i) => {
+    if (p.out || (p.bot && !p.away) || (isHost && p.seat === net.you && !p.away)) return;
+    const nm = p.away || p.name;
+    const idx = net.names.findIndex((n, k) => sameName(n, nm) && !G.players.some((q, j) => j !== i && !q.bot && q.seat === k));
+    if (idx >= 0) {
+      if (p.away || p.seat !== idx) changed = true;
+      if (p.away) { p.bot = 0; delete p.away; log(p.name + ' ist zurück und spielt weiter.'); }
+      p.seat = idx;
+    } else if (!p.bot) {
+      p.bot = 2; p.away = p.name; p.seat = -1; changed = true;
+      log(p.name + ' ist rausgeflogen. Ein Bot spielt, bis er zurückkommt.');
+    }
+  });
+  if (changed) {
+    E = []; emit('phase');
+    const evs = E; E = []; deliver(evs);
+    if (view) { buildPanels(view); renderHUD(view); }
+    scheduleBot();
+  }
+  return changed;
+}
+let hostAway = false;
+function showHostWait() {
+  hostAway = true;
+  openModal('hostwait', `<h2>📡 Der Host ist weg</h2><p>Die Verbindung des Hosts ist abgebrochen. Kommt er über den Link zurück, geht das Spiel weiter.</p>
+    <div class="foot" style="display:flex;justify-content:flex-end"><button class="btn" id="hwLeave">Spiel verlassen</button></div>`, false);
+  $('hwLeave').addEventListener('click', () => { hostAway = false; forgetRoom(); showMain(); });
 }
 function lobbyBroadcast() { if (room && isHost) room.send({ t: 'lobby', names: net.names, bots: net.bots, botLvl: net.botLvl }); renderLobby(); }
 function setupRoom() {
@@ -2976,33 +3109,31 @@ function setupRoom() {
   room.on('peer-join', m => {
     net.names = (m.players || room.players || []).map(p => (p && (p.name || p)) || null);
     if (isHost) {
-      if (G && G.phase !== 'over') room.send({ t: 'init', s: G });
+      if (G && G.phase !== 'over') { reconcileSeats(); room.send({ t: 'init', s: G }); }
       lobbyBroadcast();
     } else renderLobby();
   });
   room.on('peer-left', m => {
     if (net) net.names[m.idx] = null;
-    if (!isHost && m.idx === 0) { info('📡 Der Host ist weg', 'Der Host hat das Spiel verlassen. Das Spiel ist beendet.'); return; }
-    if (isHost && G && G.phase !== 'over') {
-      const pid = G.players.findIndex(p => p.seat === m.idx && !p.bot);
-      if (pid >= 0) {
-        E = [];
-        G.players[pid].bot = 2; G.players[pid].seat = -1;
-        log(G.players[pid].name + ' hat das Spiel verlassen. Ein Bot übernimmt.');
-        emit('phase');
-        const evs = E; E = []; deliver(evs);
-        buildPanels(view); renderHUD(view);
-      }
+    if (!isHost && m.idx === 0) {
+      if (view && view.phase !== 'over') { showHostWait(); return; }
+      info('📡 Der Host ist weg', 'Der Host hat das Spiel verlassen. Das Spiel ist beendet.'); return;
     }
+    if (isHost && G && G.phase !== 'over') reconcileSeats();
     if (isHost && !G) lobbyBroadcast(); else renderLobby();
   });
-  room.on('close', () => { if (net) info('📡 Verbindung verloren', 'Die Verbindung zum Spiel-Server ist abgebrochen.'); });
+  room.on('close', () => {
+    if (!net) return;
+    const code = room && room.code, inGame = !!view && view.phase !== 'over';
+    info('📡 Verbindung verloren', inGame ? 'Die Verbindung zum Spiel-Server ist abgebrochen. Mit «Wieder beitreten» bist du gleich zurück im Spiel.' : 'Die Verbindung zum Spiel-Server ist abgebrochen.', inGame ? code : null);
+  });
   room.on('leaderboard', rows => { const el = $('lbRes') || $('lbMenu'); if (el) HUB.renderBoard(el, rows, HUB.getName()); });
 }
-function info(title, text) {
+function info(title, text, rejoin) {
   leaveGame();
-  showMenu(`<h2 style="margin-top:0">${esc(title)}</h2><p>${esc(text)}</p><div class="foot" style="display:flex;justify-content:flex-end"><button class="btn main" id="iOk">Zum Menü</button></div>`);
+  showMenu(`<h2 style="margin-top:0">${esc(title)}</h2><p>${esc(text)}</p><div class="foot" style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ${rejoin ? '' : 'main'}" id="iOk">Zum Menü</button>${rejoin ? '<button class="btn main" id="iRe">🔄 Wieder beitreten</button>' : ''}</div>`);
   $('iOk').addEventListener('click', showMain);
+  if (rejoin) $('iRe').addEventListener('click', () => { audio(); showOnline(rejoin, true); });
 }
 
 // ======================================================================
@@ -3017,17 +3148,22 @@ function showMenu(html, wide) {
 function hideMenu() { $('menu').classList.add('hidden'); $('menu').innerHTML = ''; onResize(); }
 function logoHTML() { return `<div class="logo"><div class="t">STRASSENBARON</div><div class="sub">Kaufen, bauen, abkassieren – quer durch die Schweiz.</div></div>`; }
 function showMain() {
+  if (isOnline() && view && view.phase !== 'over') forgetRoom();   // bewusst verlassen
   leaveGame();
   view = null;
   camOverview(); camOrbit = 0;
+  try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* egal */ }
   const save = loadSave();
+  const back = HUB ? lastRoom() : null;
   showMenu(logoHTML() + `<div class="mbtns">
+    ${back ? `<button class="btn main" id="mRejoin"><span class="e">🔄</span><div>Zurück ins Online-Spiel<small>Raum ${esc(back.code)}</small></div></button>` : ''}
     ${save ? `<button class="btn main" id="mResume"><span class="e">▶️</span><div>Weiterspielen<small>Runde ${save.round} mit ${save.players.filter(p => !p.out).length} Spielern</small></div></button>` : ''}
     <button class="btn ${save ? '' : 'main'}" id="mBots"><span class="e">🤖</span><div>Gegen Bots<small>Du gegen 1 bis 5 Computer-Gegner</small></div></button>
     <button class="btn" id="mLocal"><span class="e">👥</span><div>Lokal<small>2 bis 6 Spieler an einem Laptop</small></div></button>
     ${HUB ? '<button class="btn" id="mOnline"><span class="e">🌐</span><div>Online<small>Mit Freunden über einen Raum-Code</small></div></button>' : ''}
     <button class="btn" id="mHelp"><span class="e">📖</span><div>Anleitung<small>Regeln und Steuerung</small></div></button></div>`);
   if (save) $('mResume').addEventListener('click', () => { audio(); resumeGame(); });
+  if (back) $('mRejoin').addEventListener('click', () => { audio(); showOnline(back.code, true); });
   $('mBots').addEventListener('click', () => { audio(); showSetup('bots'); });
   $('mLocal').addEventListener('click', () => { audio(); showSetup('local'); });
   if (HUB) $('mOnline').addEventListener('click', () => { audio(); showOnline(); });
@@ -3103,15 +3239,15 @@ function renderSetup(kind) {
 }
 function showHelp(back) {
   const html = `<h2 style="margin-top:0">📖 Anleitung</h2><div class="help">
-    <p>Würfle, zieh über das Brett und kaufe Strassen, Bahnhöfe und Werke. Wer auf deinem Feld landet, zahlt dir Miete. Wer am Schluss als Einziger nicht pleite ist, gewinnt.</p>
+    <p>Würfle, zieh über das Brett und kaufe Strassen, Bahnhöfe und Werke. Wer auf deinem Feld landet, zahlt dir Miete. Gespielt wird mit echten Summen: in Millionen und Milliarden Franken. Wer am Schluss als Einziger nicht pleite ist, gewinnt.</p>
     <h3>Ablauf</h3><ul>
     <li><b>Würfeln:</b> Du ziehst die Augenzahl vor. Bei einem Pasch darfst du nochmal. Drei Pasche hintereinander: ab ins Gefängnis.</li>
-    <li><b>Los:</b> Jedes Mal, wenn du über Los kommst, gibt es 200 Fr.</li>
+    <li><b>Los:</b> Jedes Mal, wenn du über Los kommst, gibt es 200 Mio. Fr.</li>
     <li><b>Kaufen:</b> Landest du auf einem freien Feld, kannst du es kaufen. Sonst wird es versteigert, und alle dürfen mitbieten.</li>
     <li><b>Miete:</b> Mit einer ganzen Farbgruppe verdoppelt sich die Miete. Mit Häusern und Hotels steigt sie stark.</li>
     <li><b>Bauen:</b> Nur mit ganzer Farbgruppe, gleichmässig verteilt. Nach 4 Häusern kommt das Hotel. Die Bank hat nur 32 Häuser und 12 Hotels.</li>
     <li><b>Hypothek:</b> Du bekommst den halben Kaufpreis, verlangst aber keine Miete mehr. Ablösen kostet 10 % Zins.</li>
-    <li><b>Gefängnis:</b> Mit einem Pasch, 50 Fr. oder einer Gefängnis-frei-Karte kommst du raus. Nach drei Versuchen musst du zahlen. Auch im Gefängnis kassierst du Miete.</li>
+    <li><b>Gefängnis:</b> Mit einem Pasch, 50 Mio. Fr. oder einer Gefängnis-frei-Karte kommst du raus. Nach drei Versuchen musst du zahlen. Auch im Gefängnis kassierst du Miete.</li>
     <li><b>Handeln:</b> Während deines Zuges kannst du Felder, Geld und Karten mit anderen tauschen.</li>
     <li><b>Pleite:</b> Kannst du nicht zahlen, auch nicht mit Hypotheken und Hausverkäufen, scheidest du aus.</li></ul>
     <h3>Steuerung (Tastatur und Touchpad)</h3><ul>
@@ -3123,7 +3259,7 @@ function showHelp(back) {
   if (back) { showMenu(html, true); $('hBack').addEventListener('click', back); }
   else { openModal('help', html.replace('style="margin-top:0"', '')); $('hBack').addEventListener('click', closeModal); }
 }
-function showOnline(prefill) {
+function showOnline(prefill, auto) {
   if (!HUB) return showMain();
   const name = HUB.getName() || loadPrefs().name || '';
   showMenu(`<h2 style="margin-top:0">🌐 Online spielen</h2>
@@ -3147,6 +3283,8 @@ function showOnline(prefill) {
       const res = await room.create(n, 6);
       mode = 'online'; isHost = true;
       net = { you: res.you, names: [n], bots: 1, botLvl: 2, opts: Object.assign(defaultOpts(), (loadPrefs().opts || {}), { speed: 1 }) };
+      try { localStorage.removeItem(ONLINE_KEY); } catch (e) { /* egal */ }
+      rememberRoom(room.code);
       renderLobby();
     } catch (e) { $('oErr').textContent = HUB.errorText(e); room = null; }
   });
@@ -3160,10 +3298,19 @@ function showOnline(prefill) {
       const res = await room.join(code, n);
       mode = 'online'; isHost = false;
       net = { you: res.you, names: (res.players || room.players || []).map(p => (p && (p.name || p)) || null), bots: 0, botLvl: 2 };
+      rememberRoom(room.code);
+      // Host kommt zurück: Spielstand laden und weiterleiten
+      const saved = res.you === 0 ? loadOnline(room.code) : null;
+      if (saved) { hostResume(saved); return; }
       room.send({ t: 'hello' });
       renderLobby();
-    } catch (e) { $('oErr').textContent = HUB.errorText(e); room = null; }
+    } catch (e) {
+      $('oErr').textContent = HUB.errorText(e); room = null;
+      if (e && e.message === 'not-found') forgetRoom();
+    }
   });
+  // Über den Link (oder «Wieder beitreten») mit bekanntem Namen gleich beitreten
+  if (auto && prefill && $('oName').value.trim()) setTimeout(() => $('oJoin').click(), 30);
 }
 function renderLobby() {
   if (!net || !room || view) return;
@@ -3328,7 +3475,7 @@ requestAnimationFrame(frame);
 if (COVER) coverScene();
 else {
   const code = HUB ? HUB.cleanCode(location.hash) : '';
-  if (code.length === 4) showOnline(code); else showMain();
+  if (code.length === 4) showOnline(code, true); else showMain();
 }
 </script>
 </body>
