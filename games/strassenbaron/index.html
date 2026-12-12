@@ -2306,7 +2306,12 @@ async function animate(ev) {
 //  Hauptschleife
 // ======================================================================
 let lastT = performance.now();
+// Die Schleife darf nie anhalten: sonst werden Animationen nie fertig und das Spiel hängt
 function frame(now) {
+  requestAnimationFrame(frame);
+  try { frameStep(now); } catch (err) { console.error(err); runTweens(now); }
+}
+function frameStep(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   runTweens(now);
   if (menuOpen() && !COVER) camG.theta += dt * 0.06;
@@ -2400,7 +2405,6 @@ function frame(now) {
   } else activeRing.visible = false;
   renderer.render(scene, camera);
   drawFx2D(dt);
-  requestAnimationFrame(frame);
 }
 // Ist der Tab im Hintergrund, laufen Online-Animationen trotzdem weiter
 setInterval(() => { if (document.hidden && isOnline()) runTweens(performance.now()); }, 200);
@@ -2422,7 +2426,13 @@ function deliver(evs) {
   if (!evs.length) return;
   if (isOnline() && isHost && room) {
     // In Paketen schicken, damit keine Nachricht zu gross wird
-    for (let i = 0; i < evs.length; i += 12) room.send({ t: 'ev', evs: evs.slice(i, i + 12) });
+    let pack = [], size = 0;
+    for (const e of evs) {
+      const n = JSON.stringify(e).length;
+      if (pack.length && size + n > 40000) { room.send({ t: 'ev', evs: pack }); pack = []; size = 0; }
+      pack.push(e); size += n;
+    }
+    if (pack.length) room.send({ t: 'ev', evs: pack });
   }
   if (!isOnline()) saveGame(); else if (isHost) saveOnline();
   for (const e of evs) Q.push(e);
@@ -2433,12 +2443,15 @@ async function playQueue() {
   renderPrompt(null);
   while (Q.length) {
     const e = Q.shift();
-    try { await animate(e); } catch (err) { console.error(err); }
-    applyView(e.s);
+    // Sicherung: Eine Animation darf das Spiel nie länger als ein paar Sekunden aufhalten
+    try { await Promise.race([animate(e), new Promise(r => setTimeout(r, 8000))]); } catch (err) { console.error(err); }
+    try { applyView(e.s); } catch (err) { console.error(err); view = e.s; }
   }
   playing = false;
-  if (!userCam && view && view.phase !== 'over' && !camOrbit) { const ph = view.phase; if (ph !== 'buy') camOverview(true); }
-  renderPrompt(view);
+  try {
+    if (!userCam && view && view.phase !== 'over' && !camOrbit) { const ph = view.phase; if (ph !== 'buy') camOverview(true); }
+    renderPrompt(view);
+  } catch (err) { console.error(err); }
   if (isHost) scheduleBot();
 }
 function applyView(s) {
