@@ -302,46 +302,52 @@ GROUPS.forEach((g, i) => { g.f = F.map((f, j) => f.g === i && f.t === 'street' ?
 const RAILS = [5, 15, 25, 35], UTILS = [12, 28];
 const BUYABLE = F.map((f, i) => (f.p ? i : -1)).filter(i => i >= 0);
 const fname = i => F[i].t === 'street' ? F[i].n + ' ' + F[i].c : F[i].n.replace('-', '');
-const fr = n => n.toLocaleString('de-CH').replace(/,/g, "'") + ' Fr.';
+// Gespielt wird in Millionen: 1 Einheit = 1 Mio. Fr., ab 1000 Mio. in Milliarden
+const frs = n => {
+  const a = Math.abs(n), sg = n < 0 ? '−' : '';
+  if (a >= 1000) return sg + (Math.round(a / 10) / 100).toString() + ' Mrd.';
+  return sg + a + ' Mio.';
+};
+const fr = n => frs(n) + ' Fr.';
 const fieldColor = i => F[i].t === 'street' ? GROUPS[F[i].g].c : F[i].t === 'rail' ? '#3a3a3a' : F[i].t === 'util' ? '#7d8a99' : '#999';
 const mortVal = i => F[i].p / 2;
 const unmortCost = i => Math.ceil(F[i].p / 2 * 1.1);
 
 const CHANCE = [
-  { t: 'Rücke vor bis auf Los und ziehe 200 Fr. ein.', a: 'goto', f: 0, i: '🏁' },
-  { t: 'Rücke vor bis zur Avenue de la Gare in Lausanne. Kommst du über Los, ziehe 200 Fr. ein.', a: 'goto', f: 24, i: '🚶' },
-  { t: 'Rücke vor bis zur Pilatusstrasse in Luzern. Kommst du über Los, ziehe 200 Fr. ein.', a: 'goto', f: 11, i: '🚶' },
+  { t: 'Rücke vor bis auf Los und ziehe 200 Mio. Fr. ein.', a: 'goto', f: 0, i: '🏁' },
+  { t: 'Rücke vor bis zur Avenue de la Gare in Lausanne. Kommst du über Los, ziehe 200 Mio. Fr. ein.', a: 'goto', f: 24, i: '🚶' },
+  { t: 'Rücke vor bis zur Pilatusstrasse in Luzern. Kommst du über Los, ziehe 200 Mio. Fr. ein.', a: 'goto', f: 11, i: '🚶' },
   { t: 'Rücke vor bis zum Paradeplatz in Zürich.', a: 'goto', f: 39, i: '💎' },
-  { t: 'Mach einen Ausflug zum Bahnhof Genf. Kommst du über Los, ziehe 200 Fr. ein.', a: 'goto', f: 5, i: '🚆' },
+  { t: 'Mach einen Ausflug zum Bahnhof Genf. Kommst du über Los, ziehe 200 Mio. Fr. ein.', a: 'goto', f: 5, i: '🚆' },
   { t: 'Rücke vor bis zum nächsten Bahnhof. Gehört er jemandem, zahle die doppelte Miete.', a: 'rail', i: '🚆' },
   { t: 'Rücke vor bis zum nächsten Bahnhof. Gehört er jemandem, zahle die doppelte Miete.', a: 'rail', i: '🚆' },
   { t: 'Rücke vor bis zum nächsten Werk. Gehört es jemandem, würfle und zahle das Zehnfache der Augen.', a: 'util', i: '⚡' },
-  { t: 'Die Bank zahlt dir eine Dividende von 50 Fr.', a: 'get', n: 50, i: '📈' },
+  { t: 'Deine Holding schüttet eine Dividende von 50 Mio. Fr. aus.', a: 'get', n: 50, i: '📈' },
   { t: 'Du kommst aus dem Gefängnis frei! Behalte diese Karte, bis du sie brauchst oder verkaufst.', a: 'free', i: '🗝️' },
   { t: 'Gehe 3 Felder zurück.', a: 'back', n: 3, i: '↩️' },
-  { t: 'Gehe direkt ins Gefängnis. Gehe nicht über Los und ziehe keine 200 Fr. ein.', a: 'jail', i: '🚓' },
-  { t: 'Renoviere deine Gebäude: Zahle 25 Fr. pro Haus und 100 Fr. pro Hotel.', a: 'repair', h: 25, H: 100, i: '🔨' },
-  { t: 'Busse wegen zu schnellem Fahren: Zahle 15 Fr.', a: 'pay', n: 15, i: '📸' },
-  { t: 'Du wirst Präsident des Quartiervereins. Zahle jedem Spieler 50 Fr.', a: 'payall', n: 50, i: '🎩' },
-  { t: 'Dein Bausparvertrag wird fällig. Ziehe 150 Fr. ein.', a: 'get', n: 150, i: '🏦' },
+  { t: 'Gehe direkt ins Gefängnis. Gehe nicht über Los und ziehe keine 200 Mio. Fr. ein.', a: 'jail', i: '🚓' },
+  { t: 'Renoviere deine Gebäude: Zahle 25 Mio. Fr. pro Haus und 100 Mio. Fr. pro Hotel.', a: 'repair', h: 25, H: 100, i: '🔨' },
+  { t: 'Busse der Wettbewerbskommission: Zahle 15 Mio. Fr.', a: 'pay', n: 15, i: '📸' },
+  { t: 'Du wirst Verwaltungsratspräsident. Zahle jedem Spieler 50 Mio. Fr. Antrittsgeschenk.', a: 'payall', n: 50, i: '🎩' },
+  { t: 'Dein Bauprojekt wird verkauft. Ziehe 150 Mio. Fr. ein.', a: 'get', n: 150, i: '🏦' },
 ];
 const CHEST = [
-  { t: 'Rücke vor bis auf Los und ziehe 200 Fr. ein.', a: 'goto', f: 0, i: '🏁' },
-  { t: 'Bankirrtum zu deinen Gunsten! Ziehe 200 Fr. ein.', a: 'get', n: 200, i: '🤑' },
-  { t: 'Arztrechnung. Zahle 50 Fr.', a: 'pay', n: 50, i: '🩺' },
-  { t: 'Du verkaufst Aktien und erhältst 50 Fr.', a: 'get', n: 50, i: '📊' },
+  { t: 'Rücke vor bis auf Los und ziehe 200 Mio. Fr. ein.', a: 'goto', f: 0, i: '🏁' },
+  { t: 'Bankirrtum zu deinen Gunsten! Ziehe 200 Mio. Fr. ein.', a: 'get', n: 200, i: '🤑' },
+  { t: 'Anwaltskosten für einen Prozess. Zahle 50 Mio. Fr.', a: 'pay', n: 50, i: '🩺' },
+  { t: 'Du verkaufst Aktien und erhältst 50 Mio. Fr.', a: 'get', n: 50, i: '📊' },
   { t: 'Du kommst aus dem Gefängnis frei! Behalte diese Karte, bis du sie brauchst oder verkaufst.', a: 'free', i: '🗝️' },
-  { t: 'Gehe direkt ins Gefängnis. Gehe nicht über Los und ziehe keine 200 Fr. ein.', a: 'jail', i: '🚓' },
-  { t: 'Dein Ferienfonds wird ausbezahlt. Ziehe 100 Fr. ein.', a: 'get', n: 100, i: '🏖️' },
-  { t: 'Steuerrückzahlung. Ziehe 20 Fr. ein.', a: 'get', n: 20, i: '🧾' },
-  { t: 'Du hast Geburtstag! Jeder Spieler schenkt dir 10 Fr.', a: 'collect', n: 10, i: '🎂' },
-  { t: 'Deine Lebensversicherung wird fällig. Ziehe 100 Fr. ein.', a: 'get', n: 100, i: '📜' },
-  { t: 'Spitalrechnung. Zahle 100 Fr.', a: 'pay', n: 100, i: '🏥' },
-  { t: 'Schulgeld. Zahle 50 Fr.', a: 'pay', n: 50, i: '🎒' },
-  { t: 'Du erhältst 25 Fr. Beratungshonorar.', a: 'get', n: 25, i: '💼' },
-  { t: 'Strassenreparaturen: Zahle 40 Fr. pro Haus und 115 Fr. pro Hotel.', a: 'repair', h: 40, H: 115, i: '🚧' },
-  { t: 'Du hast den zweiten Preis im Schönheitswettbewerb gewonnen. Ziehe 10 Fr. ein.', a: 'get', n: 10, i: '🌹' },
-  { t: 'Du erbst 100 Fr.', a: 'get', n: 100, i: '👵' },
+  { t: 'Gehe direkt ins Gefängnis. Gehe nicht über Los und ziehe keine 200 Mio. Fr. ein.', a: 'jail', i: '🚓' },
+  { t: 'Dein Immobilienfonds wird ausbezahlt. Ziehe 100 Mio. Fr. ein.', a: 'get', n: 100, i: '🏖️' },
+  { t: 'Steuerrückzahlung. Ziehe 20 Mio. Fr. ein.', a: 'get', n: 20, i: '🧾' },
+  { t: 'Deine Firma feiert Jubiläum! Jeder Spieler schenkt dir 10 Mio. Fr.', a: 'collect', n: 10, i: '🎂' },
+  { t: 'Deine Versicherung zahlt einen Wasserschaden. Ziehe 100 Mio. Fr. ein.', a: 'get', n: 100, i: '📜' },
+  { t: 'Altlasten im Boden: Sanierung kostet 100 Mio. Fr.', a: 'pay', n: 100, i: '🏥' },
+  { t: 'Baustopp wegen Einsprachen. Zahle 50 Mio. Fr.', a: 'pay', n: 50, i: '🎒' },
+  { t: 'Du erhältst 25 Mio. Fr. Beratungshonorar.', a: 'get', n: 25, i: '💼' },
+  { t: 'Erdbebensicherung: Zahle 40 Mio. Fr. pro Haus und 115 Mio. Fr. pro Hotel.', a: 'repair', h: 40, H: 115, i: '🚧' },
+  { t: 'Dein Neubau gewinnt einen Architekturpreis. Ziehe 10 Mio. Fr. ein.', a: 'get', n: 10, i: '🌹' },
+  { t: 'Du erbst 100 Mio. Fr.', a: 'get', n: 100, i: '👵' },
 ];
 const DECKS = { chance: CHANCE, chest: CHEST };
 
@@ -457,7 +463,7 @@ function moveSteps(p, steps) {
   }
   pl.pos = pos;
   emit('move', { p, path });
-  if (go) { log(pl.name + ' kommt über Los und zieht 200 Fr. ein.'); transfer(-1, p, 200, 'go'); }
+  if (go) { log(pl.name + ' kommt über Los und zieht 200 Mio. Fr. ein.'); transfer(-1, p, 200, 'go'); }
 }
 function moveTo(p, target) {
   const d = (target - P(p).pos + 40) % 40;
@@ -785,7 +791,7 @@ function handle(pid, a) {
       doRoll(pid); return true;
     case 'jailPay':
       if (G.phase !== 'jail' || pid !== G.cur || pl.money < 50) return false;
-      log(pl.name + ' zahlt 50 Fr. und kommt frei.');
+      log(pl.name + ' zahlt 50 Mio. Fr. und kommt frei.');
       transfer(pid, bankOrPot(), 50, 'jail'); release(pid); G.phase = 'roll'; emit('phase'); return true;
     case 'jailCard': {
       if (G.phase !== 'jail' || pid !== G.cur || !pl.cards.length) return false;
@@ -801,7 +807,7 @@ function handle(pid, a) {
         release(pid); pl.dbl = 0;
         moveSteps(pid, d[0] + d[1]); land(pid, d[0] + d[1]);
       } else if (++pl.tries >= 3) {
-        log(pl.name + ' muss nach dem dritten Versuch 50 Fr. zahlen.');
+        log(pl.name + ' muss nach dem dritten Versuch 50 Mio. Fr. zahlen.');
         release(pid); pl.dbl = 0;
         charge(pid, 50, bankOrPot(), 'jail');
         settle('jailmove');
@@ -1268,7 +1274,7 @@ function drawBoardTexture(noText) {
       lines.forEach((l, k) => x.fillText(l, 0, y0 + k * size * 1.12 * s));
       return y0 + lines.length * size * 1.12 * s;
     };
-    const price = p => { if (!noText) { x.font = `700 ${40 * s}px ${FONT}`; x.fillText(fr(p), 0, hd - 46 * s); } };
+    const price = p => { if (!noText) { x.font = `700 ${40 * s}px ${FONT}`; x.fillText(frs(p), 0, hd - 46 * s); } };
     const icon = (e, y, size) => { x.font = `${size * s}px ${EMO}`; x.fillText(e, 0, y); };
     if (fdat.t === 'street') {
       const bh = fd * 0.22;
@@ -1296,7 +1302,7 @@ function drawBoardTexture(noText) {
     } else if (fdat.t === 'tax') {
       nameAt(-hd + 58 * s, 36, fdat.n);
       icon(i === 4 ? '💰' : '💍', 30 * s, 140);
-      if (!noText) { x.font = `700 ${38 * s}px ${FONT}`; x.fillText('Zahle ' + fr(fdat.a), 0, hd - 46 * s); }
+      if (!noText) { x.font = `700 ${38 * s}px ${FONT}`; x.fillText('Zahle ' + frs(fdat.a), 0, hd - 46 * s); }
     }
     x.restore();
   }
@@ -2097,8 +2103,8 @@ async function moneyAnim(ev) {
   const n = Math.ceil(Math.sqrt(ev.amt) / 2.2);
   coinStream(a, b, n, 0.9 * spd());
   for (let i = 0; i < Math.min(n, 8); i++) snd.coin(0.12 + i * 0.07);
-  if (ev.to >= 0) floatText(b.clone().add(new THREE.Vector3(0, 0.8, 0)), '+' + ev.amt, '#7dff9e', 0.75);
-  if (ev.from >= 0) floatText(a.clone().add(new THREE.Vector3(0, 1.1, 0)), '−' + ev.amt, '#ff8a80', 0.75);
+  if (ev.to >= 0) floatText(b.clone().add(new THREE.Vector3(0, 0.8, 0)), '+' + frs(ev.amt), '#7dff9e', 0.75);
+  if (ev.from >= 0) floatText(a.clone().add(new THREE.Vector3(0, 1.1, 0)), '−' + frs(ev.amt), '#ff8a80', 0.75);
   await wait(ev.why === 'go' ? 450 : 520);
 }
 async function cardAnim(ev) {
@@ -2498,7 +2504,7 @@ function renderHUD(s) {
       const diff = p.money - old;
       m.classList.remove('up', 'down'); void m.offsetWidth; m.classList.add(diff > 0 ? 'up' : 'down');
       const dl = document.createElement('div'); dl.className = 'delta';
-      dl.style.color = diff > 0 ? '#7dff9e' : '#ff8a80'; dl.textContent = (diff > 0 ? '+' : '−') + Math.abs(diff);
+      dl.style.color = diff > 0 ? '#7dff9e' : '#ff8a80'; dl.textContent = (diff > 0 ? '+' : '−') + frs(Math.abs(diff));
       d.appendChild(dl); setTimeout(() => dl.remove(), 1500);
       const t0 = performance.now(), from = old, to = p.money;
       shownMoney[i] = to;
@@ -2559,9 +2565,9 @@ function deedHTML(f, s, small) {
   return `<div class="deed">${h}</div>`;
 }
 const FIELD_INFO = {
-  go: 'Kommst du über Los oder landest du darauf, ziehst du 200 Fr. ein.',
+  go: 'Kommst du über Los oder landest du darauf, ziehst du 200 Mio. Fr. ein.',
   chance: 'Ziehe eine Ereigniskarte und befolge sie.', chest: 'Ziehe eine Gemeinschaftskarte und befolge sie.',
-  jail: 'Nur zu Besuch: Hier passiert nichts. Wer im Gefängnis sitzt, kommt mit einem Pasch, 50 Fr. oder einer Karte frei.',
+  jail: 'Nur zu Besuch: Hier passiert nichts. Wer im Gefängnis sitzt, kommt mit einem Pasch, 50 Mio. Fr. oder einer Karte frei.',
   parking: 'Hier kannst du dich ausruhen.', gotojail: 'Gehe direkt ins Gefängnis, ohne über Los zu ziehen.',
 };
 let infoOpen = false;
@@ -2645,7 +2651,7 @@ function renderPrompt(s) {
     case 'jail':
       info.innerHTML = `🔒 ${who} sitzt im Gefängnis (Versuch ${ap.tries + 1} von 3).`;
       box.append(btn('🎲 Pasch versuchen', 'space', 'main', () => send({ k: 'jailRoll' })),
-        btn('💰 50 Fr. zahlen', 'z', 'gold', () => send({ k: 'jailPay' }), ap.money < 50),
+        btn('💰 50 Mio. Fr. zahlen', 'z', 'gold', () => send({ k: 'jailPay' }), ap.money < 50),
         btn('🗝️ Karte benutzen', 'k', 'green', () => send({ k: 'jailCard' }), !ap.cards.length), manage(), tradeB());
       break;
     case 'buy': {
@@ -2755,7 +2761,7 @@ function tradeItems(s, who, side, sel) {
   }
   const pl = s.players[who];
   if (pl.cards.length) h += `<div class="titem ${sel.cards ? 'sel' : ''}" data-side="${side}" data-card="1">🗝️ Gefängnis-frei-Karte</div>`;
-  h += `<div class="mny">💰 <input type="number" min="0" step="10" max="${pl.money}" value="${sel.money}" data-side="${side}"> Fr. <span style="color:var(--dim);font-size:13px">(hat ${fr(pl.money)})</span></div>`;
+  h += `<div class="mny">💰 <input type="number" min="0" step="10" max="${pl.money}" value="${sel.money}" data-side="${side}"> Mio. Fr. <span style="color:var(--dim);font-size:13px">(hat ${fr(pl.money)})</span></div>`;
   return h;
 }
 function renderTradeComposer() {
@@ -2830,7 +2836,7 @@ function renderAuction(busy) {
     const opts = [10, 50, 100].map(n => A.bid + n);
     ctl = `<div style="margin:6px 0 4px">${esc(ap.name)}, dein Gebot (du hast ${fr(ap.money)}):</div><div style="display:flex;gap:7px;flex-wrap:wrap">` +
       opts.map((v, k) => `<button class="btn ${k ? '' : 'main'}" data-bid="${v}" data-key="${k ? String(k + 1) : 'space'}" ${v > ap.money ? 'disabled' : ''}>${fr(v)} <span class="kbd">${k ? k + 1 : 'Leertaste'}</span></button>`).join('') +
-      `<input type="number" id="aCustom" min="${A.bid + 1}" step="10" placeholder="Betrag" style="width:110px"><button class="btn" id="aGo">Bieten</button>` +
+      `<input type="number" id="aCustom" min="${A.bid + 1}" step="10" placeholder="Mio. Fr." style="width:110px"><button class="btn" id="aGo">Bieten</button>` +
       `<button class="btn" data-pass="1" data-key="p">Passen <span class="kbd">P</span></button></div>`;
   } else if (mine) ctl = `<div style="color:var(--dim);margin-top:8px">✔️ Gesendet …</div>`;
   else ctl = `<div style="color:var(--dim);margin-top:8px">${ap.bot ? '🤖 ' : '⏳ '}${esc(ap.name)} ist mit Bieten dran …</div>`;
@@ -3180,15 +3186,15 @@ function renderSetup(kind) {
 }
 function showHelp(back) {
   const html = `<h2 style="margin-top:0">📖 Anleitung</h2><div class="help">
-    <p>Würfle, zieh über das Brett und kaufe Strassen, Bahnhöfe und Werke. Wer auf deinem Feld landet, zahlt dir Miete. Wer am Schluss als Einziger nicht pleite ist, gewinnt.</p>
+    <p>Würfle, zieh über das Brett und kaufe Strassen, Bahnhöfe und Werke. Wer auf deinem Feld landet, zahlt dir Miete. Gespielt wird mit echten Summen: in Millionen und Milliarden Franken. Wer am Schluss als Einziger nicht pleite ist, gewinnt.</p>
     <h3>Ablauf</h3><ul>
     <li><b>Würfeln:</b> Du ziehst die Augenzahl vor. Bei einem Pasch darfst du nochmal. Drei Pasche hintereinander: ab ins Gefängnis.</li>
-    <li><b>Los:</b> Jedes Mal, wenn du über Los kommst, gibt es 200 Fr.</li>
+    <li><b>Los:</b> Jedes Mal, wenn du über Los kommst, gibt es 200 Mio. Fr.</li>
     <li><b>Kaufen:</b> Landest du auf einem freien Feld, kannst du es kaufen. Sonst wird es versteigert, und alle dürfen mitbieten.</li>
     <li><b>Miete:</b> Mit einer ganzen Farbgruppe verdoppelt sich die Miete. Mit Häusern und Hotels steigt sie stark.</li>
     <li><b>Bauen:</b> Nur mit ganzer Farbgruppe, gleichmässig verteilt. Nach 4 Häusern kommt das Hotel. Die Bank hat nur 32 Häuser und 12 Hotels.</li>
     <li><b>Hypothek:</b> Du bekommst den halben Kaufpreis, verlangst aber keine Miete mehr. Ablösen kostet 10 % Zins.</li>
-    <li><b>Gefängnis:</b> Mit einem Pasch, 50 Fr. oder einer Gefängnis-frei-Karte kommst du raus. Nach drei Versuchen musst du zahlen. Auch im Gefängnis kassierst du Miete.</li>
+    <li><b>Gefängnis:</b> Mit einem Pasch, 50 Mio. Fr. oder einer Gefängnis-frei-Karte kommst du raus. Nach drei Versuchen musst du zahlen. Auch im Gefängnis kassierst du Miete.</li>
     <li><b>Handeln:</b> Während deines Zuges kannst du Felder, Geld und Karten mit anderen tauschen.</li>
     <li><b>Pleite:</b> Kannst du nicht zahlen, auch nicht mit Hypotheken und Hausverkäufen, scheidest du aus.</li></ul>
     <h3>Steuerung (Tastatur und Touchpad)</h3><ul>
